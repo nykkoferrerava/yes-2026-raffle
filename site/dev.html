@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Stage test</title>
+<link rel="stylesheet" href="css/stage.css"><style>html,body{margin:0;background:#000}#s{width:100vw;height:100vh;height:100dvh}</style><div id="s"></div>
+<script type="module">
+// The stage on its own. Space: next step. Enter: present. N: not here. It makes its own Admin and practice names.
+import { createScreen } from './js/screen.js';
+import * as store from './js/store.js';
+import * as game from './js/game.js';
+if (!store.get().team.length) store.change(S => { S.team.push({ user: 'stage', name: 'Stage test', role: 'Admin', pin: '' }); });
+store.setMe(store.get().team.find(t => t.role === 'Admin').user);
+if (!store.get().people.length) game.addPractice();
+addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'PageDown') game.step(); else if (e.key === 'Enter') game.present(); else if (e.key.toLowerCase() === 'n') game.miss(); else return; e.preventDefault(); });
+Object.assign(window, { store, game, scr: createScreen(document.getElementById('s')) });
+</script>

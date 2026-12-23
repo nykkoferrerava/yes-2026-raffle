@@ -1,0 +1,28 @@
+@font-face{font-family:Besley;src:url(../fonts/besley-latin.woff2) format("woff2");font-weight:400 900;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122}
+@font-face{font-family:Besley;src:url(../fonts/besley-latin-ext.woff2) format("woff2");font-weight:400 900;font-display:swap;unicode-range:U+0100-0130,U+0132-0151,U+0154-02BA,U+1E00-1EFF}
+@font-face{font-family:"Sofia Sans";src:url(../fonts/sofia-latin.woff2) format("woff2");font-weight:1 1000;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122}
+@font-face{font-family:"Sofia Sans";src:url(../fonts/sofia-latin-ext.woff2) format("woff2");font-weight:1 1000;font-display:swap;unicode-range:U+0100-0130,U+0132-0151,U+0154-02BA,U+1E00-1EFF}
+@font-face{font-family:"Sofia Cond";src:url(../fonts/sofiaxc-latin.woff2) format("woff2");font-weight:1 1000;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122}
+@font-face{font-family:"Sofia Cond";src:url(../fonts/sofiaxc-latin-ext.woff2) format("woff2");font-weight:1 1000;font-display:swap;unicode-range:U+0100-0130,U+0132-0151,U+0154-02BA,U+1E00-1EFF}
+
+/* The raffle screen. Captions are measured in --u: 1/160 of the width or 1/90 of the height, whichever is smaller.
+   On an upright phone (.tall) it is 1/90 of the width. */
+.screen{position:relative;overflow:hidden;background:#04060b;color:#fff;font:600 16px/1.1 "Sofia Cond","Sofia Sans",sans-serif;user-select:none;-webkit-user-select:none;--u:8px}
+.screen .pic,.screen .pic canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.screen .words{position:absolute;left:calc(var(--u)*7);right:calc(var(--u)*7);bottom:calc(var(--u)*4.4);display:flex;align-items:flex-end;justify-content:space-between;gap:calc(var(--u)*5);pointer-events:none;font-size:calc(var(--u)*6);letter-spacing:.006em;text-shadow:0 0 calc(var(--u)*1.6) #000}
+.screen .w-count{margin-left:auto;white-space:nowrap;font-size:calc(var(--u)*5.4);color:#fff}
+.screen .w-who{min-width:0}
+/* The name is on the wall. This copy is only for people who listen to the page. */
+.screen .w-name{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.screen .w-from{font-weight:800;font-size:calc(var(--u)*8.4);white-space:nowrap;line-height:.9}
+.screen .w-time{display:flex;align-items:flex-end;gap:calc(var(--u)*2.6);margin-left:auto;text-align:right}
+.screen .w-come{font-size:calc(var(--u)*5.6);line-height:1.02;width:calc(var(--u)*25);color:#fff}
+.screen .w-secs{font-weight:800;font-size:calc(var(--u)*15.6);line-height:.74;min-width:1.05em;font-variant-numeric:lining-nums tabular-nums;color:#ffc928}
+.screen .w-done{margin-left:auto;font-weight:800;font-size:calc(var(--u)*9.6);line-height:.9;color:#ffc928;white-space:nowrap}
+.screen[data-phase=missed] .w-done{color:#c9d6f2}
+.screen[data-phase=missed] .w-from{color:#8e98ad}
+
+.screen.tall .words{left:calc(var(--u)*5);right:calc(var(--u)*5);bottom:calc(var(--u)*7);flex-direction:column;align-items:center;gap:calc(var(--u)*4);text-align:center}
+.screen.tall .w-count,.screen.tall .w-time,.screen.tall .w-done{margin:0}
+.screen.tall .w-from{font-size:calc(var(--u)*9)}
+.screen.tall .w-come{font-size:calc(var(--u)*6);width:calc(var(--u)*28)}

@@ -260,7 +260,13 @@ async function wipe({ body, token }, db) {
   await after(db, a => { a.locks = {}; a.known = a.known.filter(k => k.startsWith(`l:${boss}|`)); });
   return give;
 }
-const signOut = ({ token }, db) => tx(db, d => { const k = sha(String(token || '')); if (!Object.hasOwn(d.sess, k)) return { save: false, give: {} }; delete d.sess[k]; return { give: {} }; });
+// Signing out on the device that runs the raffle frees the raffle for the next Admin. Not in the middle of a draw: then someone has to take it over, so it is finished once.
+const signOut = ({ body, token }, db) => tx(db, d => {
+  const k = sha(String(token || '')); if (!Object.hasOwn(d.sess, k)) return { save: false, give: {} };
+  const admin = val(d, 'team/' + d.sess[k].u)?.role === 'Admin', desk = val(d, 'desk'); delete d.sess[k];
+  if (admin && desk && desk.device === body.device && !['run', 'called'].includes(val(d, 'live')?.phase)) put(d, 'desk', null);
+  return { give: {} };
+});
 
 const ROUTES = { sync, in: signIn, owner: ownerIn, team, wipe, out: signOut };
 // req: { path, method, body (text), token, ip }. Gives back { status, body }.

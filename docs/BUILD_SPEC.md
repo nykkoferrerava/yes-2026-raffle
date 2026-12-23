@@ -178,7 +178,7 @@ Where forms are typed in. Type the name, the Purok, the Group, press Enter, next
 - How far each Purok and Group has got, and the warning about Puroks with too few names.
 - Wild Card and General draw, once the Grand Prize is finished.
 - Put a draw back, change to given, show the event name.
-- **One device runs the raffle.** The first Admin device to move the stage becomes the raffle device. Another Admin's device shows the raffle as it happens and has one button, **Run the raffle from here**, in case the first laptop fails. A prize the first laptop gave without internet still counts as given when it is back. Only one laptop should press the raffle buttons: two Admins pressing Start at the same moment both get saved.
+- **One device runs the raffle.** The first Admin device to move the stage becomes the raffle device. Another Admin's device shows the raffle as it happens and has one button, **Run the raffle from here**, in case the first laptop fails. A prize the first laptop gave without internet still counts as given when it is back. Only one laptop should press the raffle buttons: two Admins pressing Start at the same moment both get saved. When the Admin on the raffle device signs out, the raffle is free for the next Admin, except in the middle of a spin or a claim.
 
 ### 6.6 Winners, Prizes, Team, Setup
 

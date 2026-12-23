@@ -263,4 +263,8 @@ test('a second Admin device follows the raffle every second, but one forgotten f
   on(4 * 3600e3); await sleep(100); n = await asked(1000); assert.ok(n <= 3, 'forgotten for hours it hardly asks: ' + n);
   other.fire('pointerdown'); n = await asked(1000); assert.ok(n >= 8, 'touched, it follows again: ' + n);
 });
-
+test('when the raffle laptop signs out, another Admin just carries on, with nothing to take over', async () => {
+  const { sv, boss, two } = await raffle(); await spinTo(boss); await sleep(750); boss.game.present(); await until(() => !boss.st.net().waiting && two.S().live.phase === 'given', 'given'); assert.equal(two.st.here(), false);
+  await boss.st.signOut(); await until(() => two.st.here(), 'freed'); assert.ok(!two.game.action().take); assert.equal(two.game.next(), undefined); await until(() => sv.db.look().recs.desk.v, 'the other one runs it');
+  await until(() => !two.st.net().waiting, 'sent'); assert.equal(two.st.here(), true); assert.equal(two.S().live.phase, 'ready'); assert.equal(onRecord(sv).length, 1); assert.equal(onRecord(sv)[0].status, 'given');
+});

@@ -80,6 +80,14 @@ test('sign out ends that sign-in', async () => {
   const s = await site(); assert.equal((await s.call('out', {}, s.boss.token)).status, 200);
   assert.equal((await s.call('sync', {}, s.boss.token)).status, 401);
 });
+test('signing out on the raffle device frees the raffle, but not in the middle of a draw and not from another device', async () => {
+  const s = await site(), other = await s.member('second', 'Admin'), desk = async () => (await all(s, other)).desk, inAgain = async () => (await s.call('in', { user: 'boss', pin: '111111' })).body;
+  let who = s.boss; await one(s, who, [['live', { phase: 'ready', cat: 'minor' }]]); assert.equal((await desk()).device, DEV);
+  await s.call('out', { device: DEV2 }, who.token); assert.equal((await desk()).device, DEV, 'another browser signed out'); who = await inAgain();
+  for (const phase of ['run', 'called']) { await one(s, who, [['live', { phase, cat: 'minor' }]]); await s.call('out', { device: DEV }, who.token); assert.equal((await desk())?.device, DEV, 'in the middle: ' + phase); who = await inAgain(); }
+  await one(s, who, [['live', { phase: 'given', cat: 'minor' }]]); await s.call('out', { device: DEV }, who.token); assert.equal(await desk(), undefined);
+  await one(s, other, [['live', { phase: 'ready', cat: 'minor' }]], { device: DEV2 }); const r = await all(s, other); assert.equal(r.desk.device, DEV2); assert.equal(r.live.phase, 'ready');
+});
 
 /* ---- roles ---- */
 test('an Encoder is refused everything only Admins do', async () => {

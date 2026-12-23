@@ -285,7 +285,8 @@ export async function takeDesk() {
 }
 export async function signOut() {
   const a = auth; if (!a) return '';
-  leave(); await lane(a.user, () => post('out', {}, a.token, 4000)); return '';
+  const all = !queue(a.user).length; // with something still unsent this device may be in the middle of a draw, so it keeps the raffle
+  leave(); await lane(a.user, () => post('out', all ? { device: DEVICE } : {}, a.token, 4000)); return '';
 }
 
 /* ---- what wakes it up ---- */

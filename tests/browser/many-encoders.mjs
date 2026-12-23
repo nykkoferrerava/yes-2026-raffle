@@ -436,22 +436,26 @@ async function raffle(x) {
   }
   if (L.offline) await offline(L, false);
   log(`Major done, ${j} draws`);
-  /* Grand: a miss, and the second laptop takes over once and gives it back */
+  /* Grand: a miss, and the second laptop takes the presenting over once and gives it back */
+  // Present full screen while the other laptop presents: it asks first
+  const takeStage = async p => { await p.bringToFront(); await key(p, p.getByRole('button', { name: 'Present full screen' })); await key(p, p.locator('dialog[open] button', { hasText: 'Present from here' })); await sleep(500); await blur(p); };
+  const unstage = async p => { await blur(p); await p.keyboard.press('Escape'); ok(await until(async () => !await p.locator('.frame .bar').count(), 4000), 'Esc leaves full screen'); };
+  const elsewhere = p => until(async () => /is presenting on another device/.test(await p.locator('.run .keys.sound').textContent()), 20000);
   let g = 0;
   while (await left('grand') > 0 && g < 25) {
     g++;
     if (g === 6) {
       await hit(); await until(async () => (await S()).live.phase === 'ready', 8000);
-      await L2.p.bringToFront(); await L2.p.locator('.run .big .main', { hasText: 'Run the raffle from here' }).waitFor();
-      await sleep(900); // the second laptop has just heard of a move, so a press at once would be ignored
-      await key(L2.p, L2.p.locator('.run .big .main')); await key(L2.p, L2.p.locator('dialog[open] button[value=yes]')); await blur(L2.p);
-      ok(await until(() => isHere(L2.p), 15000), 'the second laptop runs the raffle');
+      ok(await elsewhere(L2.p), 'the second laptop says the first one is presenting');
+      await takeStage(L2.p);
+      ok(await until(() => isHere(L2.p), 15000), 'the second laptop presents');
       ok(await until(async () => !await isHere(P), 20000), 'the first laptop hears');
       P = L2.p; const r = await draw(); P = L.p;
       ok(await until(async () => (await S()).live.draw === r.id && (await S()).live.phase === 'given', 15000), 'the first laptop shows the draw made on the second');
-      await strip(/^Run the raffle from here$/); await key(P, P.locator('dialog[open] button[value=yes]'));
-      ok(await until(() => isHere(L.p), 15000), 'the first laptop has it back'); await blur(P);
-      ok(await until(async () => !await isHere(L2.p), 20000), 'the second laptop hears');
+      await unstage(L.p); ok(await elsewhere(L.p), 'the first laptop says the second one is presenting');
+      await takeStage(L.p);
+      ok(await until(() => isHere(L.p), 15000), 'the first laptop has it back');
+      ok(await until(async () => !await isHere(L2.p), 20000), 'the second laptop hears'); await unstage(L2.p);
       log('second laptop took over, drew one, and gave it back');
     } else await draw(g === 3 ? 'nothere' : 'present');
   }

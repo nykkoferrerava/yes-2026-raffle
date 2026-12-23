@@ -35,6 +35,8 @@ async function device(label, { width, storageState, clock } = {}) {
   const c = await b.newContext({ ...options, serviceWorkers: 'block', storageState });
   await c.grantPermissions(['clipboard-read', 'clipboard-write']);
   await c.addInitScript(() => Object.defineProperty(window, 'speechSynthesis', { value: undefined }));
+  // Counts the sounds this device starts (the browser is muted), so a test can tell which device they play on.
+  await c.addInitScript(() => { window.__sounds = 0; for (const K of [window.AudioScheduledSourceNode, window.AudioBufferSourceNode]) { const o = K?.prototype.start; if (o) K.prototype.start = function (...a) { window.__sounds++; return o.apply(this, a); }; } });
   const d = { label, width, c, told: [], clock };
   c.on('response', async r => {
     if (!r.url().includes('/api/')) return;
@@ -46,6 +48,7 @@ async function device(label, { width, storageState, clock } = {}) {
     p.on('pageerror', e => errs.push(`${label} PAGE ${e.message}`));
     p.on('console', m => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && errs.push(`${label} CONSOLE ${m.text().slice(0, 200)}`));
     if (clock) await p.clock.install();
+    if (clock) await p.addInitScript(() => { window.__keys = []; addEventListener('keydown', e => window.__keys.push([e.key, Math.round(performance.now()), document.querySelector('.screen')?.dataset.phase, document.activeElement?.tagName, !!document.querySelector('dialog[open]')]), true); });
     await p.goto(site.url + hash); d.p = p; return p;
   };
   devicesOpen.push(d); return d;
@@ -298,6 +301,7 @@ if (part === 'raffle') {
   const forms = []; let k = 0; for (let i = 1; i <= 13; i++) for (let j = 0; j < 7; j++) forms.push(form('P' + i, k++));
   await Promise.all(Object.values(phones).map(async (d, i) => { for (const x of forms.filter((_, j) => j % 6 === i)) await addName(d, x); }));
   ok(await until(() => dbPeople().length === forms.length, 30000), `${dbPeople().length} of ${forms.length} names in`);
+  ok(await until(async () => (await state(W)).people.length === forms.length, 30000), 'the phone that is watched has every name before the first spin'); // a name that arrives late is not a hint
   log(`${forms.length} names typed`);
 
   const tabTo = async (p, re, sel) => {
@@ -379,7 +383,7 @@ if (part === 'raffle') {
   async function draw(outcome = 'present') {
     let s = await S();
     if (['given', 'missed'].includes(s.live.phase)) { await ff(700); await step(); await ff(400); s = await S(); }
-    if (s.live.phase === 'standby') { await ff(700); await step(); ok(await phaseIs('ready', 4000), 'the next round opens'); await ff(400); }
+    if (s.live.phase === 'standby') { await ff(700); await step(); if (!ok(await phaseIs('ready', 4000), 'the next round opens')) log('the last presses and the page:', JSON.stringify(await L.evaluate(async () => { const st = await import('/js/store.js'), R = await import('/js/rules.js'), S = st.get(); return { keys: window.__keys?.slice(-6), now: Math.round(performance.now()), live: S.live, desk: S.desk, here: st.here(), next: R.current(S), net: st.net(), focus: document.activeElement?.outerHTML.slice(0, 90) }; }))); await ff(400); }
     s = await S(); if (s.live.phase !== 'ready') throw new Error('not ready to start: ' + s.live.phase);
     const cat = s.live.cat, given = c => s.draws.filter(d => d.cat === c && d.status === 'given').length;
     if (cat !== 'minor') ok(given('minor') === 26, `${cat} only after Minor is finished (${given('minor')} given)`);
@@ -453,7 +457,14 @@ if (part === 'raffle') {
   await ff(700); await go(L, /^Back in the hall$/); ok(await until(() => dbDraws().filter(d => d.back).length === 1), 'back in the hall is saved');
   await go(L, /^Run the raffle$/, 'a'); await L.waitForSelector('.run .big .main'); await present();
 
-  /* Major: the internet goes, and the second laptop takes over */
+  const isHere = p => p.evaluate(async () => (await import('/js/store.js')).here());
+  const sounds = p => p.evaluate(() => window.__sounds);
+  const staged = p => p.evaluate(() => !!document.querySelector('.frame .bar'));
+  // out of full screen on a laptop that is not presenting, so it doesn't pick the presenting up again later
+  const unstage = async p => { await p.evaluate(() => document.activeElement?.blur()); await p.keyboard.press('Escape'); ok(await until(async () => !await staged(p), 4000), 'Esc leaves full screen'); };
+  const asked = async p => (await text(p, 'dialog[open]')).replace(/\n/g, ' ');
+
+  /* Major: the internet goes, and the second laptop takes the presenting over, then presses from the side */
   let j = 0, offlineDraws = 0;
   while (await left('major') > 0) {
     j++;
@@ -467,34 +478,50 @@ if (part === 'raffle') {
     if (site.net.down) offlineDraws++;
     if (j === 7) await draw('nothere');
     else if (j === 15) {
-      // the second laptop takes over in the middle of a claim, then the first takes it back, and the first gives the prize
+      // the second laptop takes the presenting over in the middle of a claim, then the first takes it back, and the first gives the prize
       await draw(async r => {
         ok(await until(async () => (await state(R2)).live.draw === r.id && (await state(R2)).live.until, 15000), 'the second laptop shows the claim');
-        ok(await R2.locator('.run .big .main').innerText() === 'Run the raffle from here', 'and offers only to take over');
+        ok(await R2.locator('.run .big .main').innerText() === 'Present' && await R2.locator('.run .big .main').isEnabled(), 'and has the same button as the first');
+        ok(await until(async () => /^Boss Admin is presenting on another device\./.test(await text(R2, '.run .keys.sound'))), 'and says who is presenting');
         const [x, y] = [await text(L, '.screen .w-secs'), await text(R2, '.screen .w-secs')]; ok(Math.abs(x - y) <= 2, `timers agree: ${x} and ${y}`);
-        await sleep(900); await R2.locator('.run .big .main').click(); await R2.locator('dialog[open] button[value=yes]').click();
-        ok(await until(async () => await R2.evaluate(async () => (await import('/js/store.js')).here())), 'second laptop runs the raffle');
-        ok(await until(async () => !await L.evaluate(async () => (await import('/js/store.js')).here()), 15000), 'first laptop hears');
-        await ff(700); await L.keyboard.press('Enter'); await sleep(300); ok((await S()).live.phase === 'called' && dbStatus(r.id) === 'called', 'Enter on the first laptop does nothing now');
+        await sleep(900); await R2.getByRole('button', { name: 'Present full screen' }).click();
+        ok(/Present from this device\?.*Boss Admin is presenting on another device/.test(await asked(R2)), 'it asks before taking the presenting: ' + await asked(R2));
+        await R2.locator('dialog[open] button', { hasText: 'Present from here' }).click();
+        ok(await until(() => isHere(R2)), 'second laptop presents');
+        ok(await until(async () => !await isHere(L), 15000), 'first laptop hears');
+        ok((await state(R2)).live.phase === 'called' && await text(R2, '.screen .w-name') === r.name && dbStatus(r.id) === 'called', 'the claim carries on there with the same name');
         await L.mouse.move(100, 100); await L.mouse.move(300, 300); await L.screenshot({ path: out + 'taken-over.png' });
-        await stripButton(/^Run the raffle from here$/); await go(L, /^Run it from here$/, 'dialog button');
-        ok(await until(async () => await L.evaluate(async () => (await import('/js/store.js')).here())), 'first laptop takes it back');
+        await ff(700); await unstage(L); ok(await isHere(R2), 'leaving full screen on the first laptop does not end the second one presenting');
+        await L.bringToFront(); await ff(700); await go(L, /^Present full screen$/);
+        ok(/Present from this device\?.*Second Admin is presenting on another device/.test(await asked(L)), 'the first laptop is asked too: ' + await asked(L));
+        await go(L, /^Present from here$/, 'dialog button');
+        ok(await until(() => isHere(L)), 'first laptop takes it back');
+        ok(await until(async () => !await isHere(R2), 15000), 'second laptop hears'); await unstage(R2);
         await L.evaluate(() => document.activeElement?.blur()); await ff(700);
         ok((await S()).live.phase === 'called' && await text(L, '.screen .w-name') === r.name, `same claim, same name: ${(await S()).live.phase} ${await text(L, '.screen .w-name')}`);
         await ff(700); await L.keyboard.press('Enter'); ok(await phaseIs('given', 4000), 'first laptop gives it');
+        ok(await synced() && dbDraws().filter(d => d.id === r.id).length === 1 && dbStatus(r.id) === 'given', 'one draw, saved as given');
       });
     } else if (j === 18) {
-      // the second laptop takes over and gives the prize itself, then the first takes the raffle back
-      const r = await draw(async r => {
+      // Present pressed on the second laptop in the middle of a claim: it goes to the first one, which presents and does it
+      await draw(async r => {
         ok(await until(async () => (await state(R2)).live.draw === r.id && (await state(R2)).live.until, 15000), 'second laptop shows the claim again');
-        await sleep(700); await R2.locator('.run .big .main').click(); await R2.locator('dialog[open] button[value=yes]').click();
-        ok(await until(async () => await R2.evaluate(async () => (await import('/js/store.js')).here())), 'second laptop runs it');
-        await sleep(900); await R2.keyboard.press('Enter'); ok(await until(async () => (await state(R2)).live.phase === 'given'), 'given from the second laptop');
+        const big = R2.locator('.run .big .main'), desk = () => site.db.look().recs.desk.v, was = { ...desk() }, count = (await S()).draws.length;
+        ok(was.show && await isHere(L) && !await isHere(R2), 'the first laptop is presenting');
+        await sleep(700);
+        await R2.evaluate(() => { const b = document.querySelector('.run .big .main'); window.__big = []; new MutationObserver(() => window.__big.push(b.textContent + (b.disabled ? ' (off)' : ''))).observe(b, { childList: true, attributes: true }); });
+        const heard = await sounds(L), quiet = await sounds(R2);
+        await big.click(); ok(await until(async () => (await state(R2)).live.phase === 'given'), 'pressed on the second laptop, the prize is given');
         ok(await phaseIs('given', 15000), 'the first laptop shows it as given');
+        ok(await until(async () => await big.innerText() === 'Next name' && await big.isEnabled()), 'the second laptop has its button back');
+        ok((await R2.evaluate(() => window.__big)).includes('Sending… (off)'), 'and it said Sending… until it was answered: ' + (await R2.evaluate(() => window.__big)).join(', '));
+        ok(!await R2.locator('dialog[open]').count() && !await R2.locator('.toast').count(), 'with nothing else to say');
+        ok(await isHere(L) && !await isHere(R2) && desk().device === was.device && desk().show === was.show, 'the first laptop still has the desk and is still presenting');
+        ok(await sounds(L) > heard && await sounds(R2) === quiet, `the sound stays on the first laptop (${await sounds(L) - heard} sounds there, ${await sounds(R2) - quiet} on the second)`);
+        ok(await synced() && (await S()).draws.length === count && (await state(R2)).draws.length === count, 'no extra draw, and both laptops agree');
+        ok(dbDraws().filter(d => d.id === r.id).length === 1 && dbStatus(r.id) === 'given', 'one draw, saved as given');
+        ok(dbLog().filter(l => l.what.startsWith('Gave a ') && l.what.endsWith(' to ' + r.name)).length === 1 && (await S()).live.phase === 'given', 'and it was done once');
       });
-      await ff(700); await stripButton(/^Run the raffle from here$/); await go(L, /^Run it from here$/, 'dialog button');
-      ok(await until(async () => await L.evaluate(async () => (await import('/js/store.js')).here())), 'first laptop runs it again'); await L.evaluate(() => document.activeElement?.blur()); await ff(700);
-      ok(await synced() && dbStatus(r.id) === 'given', 'saved as given');
     } else await draw('present');
     if (j > 40) break;
   }

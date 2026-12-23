@@ -2,6 +2,7 @@
 import * as store from './store.js';
 import * as game from './game.js';
 import * as sound from './sound.js';
+import { told } from './told.js';
 import { h, toast, plural, notSaved, ask, release, DEVICE } from './dom.js';
 const { get, me, isAdmin } = store, app = document.getElementById('app');
 
@@ -35,7 +36,7 @@ async function open(mine, loader, fn, into) {
 async function removePractice() {
   const n = game.practiceCount();
   if (!await ask({ title: 'Remove practice names?', text: `The ${n} practice names and every draw made so far are removed, so everyone starts even. Typed names stay.`, yes: 'Remove', danger: true })) return;
-  const no = game.removePractice(); if (no) toast(no);
+  await told(game.removePractice);
 }
 
 /* ---- online only: a quiet line at the bottom, there only when there is something to say ---- */

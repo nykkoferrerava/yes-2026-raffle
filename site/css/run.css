@@ -119,4 +119,4 @@ html:has(.frame.on){overflow:hidden;scrollbar-gutter:auto}
   .tools2 input[type=search]{width:100%}
   .score{gap:.625rem 1.75rem}
 }
-@media(pointer:coarse){.run .keys{display:none}}
+@media(pointer:coarse){.run .keys:not(.sound){display:none}}

@@ -2,6 +2,7 @@
 import * as R from './rules.js';
 import * as game from './game.js';
 import { get } from './store.js';
+import { told } from './told.js';
 import { h, toast, time, plural, ask, copy } from './dom.js';
 
 const STATUS = { given: 'Given', missed: 'Missed', called: 'Being called' };
@@ -32,15 +33,14 @@ export function winners(main) {
     h('div.scroll', {}, h('table', {}, h('thead', {}, h('tr', {}, COLS.map(c => h('th', { scope: 'col' }, c)), h('th', { scope: 'col' }, h('span.sr', {}, 'Change')))), body)), none);
   main.append(root);
 
-  const tell = (no, yes) => toast(no || yes);
+  const tell = async (f, yes) => { if (!await told(f)) toast(yes); };
   function actions(d, p, state) {
     const b = (act, text, onclick) => h('button.btn.sm', { type: 'button', 'data-f': d.id + act, onclick }, text);
     return h('div.acts2', {},
-      d.status === 'missed' && d.cat !== 'wild' && ['missed', 'back'].includes(state) && b('back', d.back ? 'Not back' : 'Back in the hall', () => tell(game.markBack(d.id, !d.back), d.back ? `${p.name} is back in the hall` : `${p.name} is marked as not back`)),
-      d.status === 'missed' && b('given', 'Change to given', () => tell(game.markGiven(d.id), 'Changed to given')),
+      d.status === 'missed' && d.cat !== 'wild' && ['missed', 'back'].includes(state) && b('back', d.back ? 'Not back' : 'Back in the hall', () => tell(() => game.markBack(d.id, !d.back), d.back ? `${p.name} is back in the hall` : `${p.name} is marked as not back`)),
+      d.status === 'missed' && b('given', 'Change to given', () => tell(() => game.markGiven(d.id), 'Changed to given')),
       b('put', 'Put back', async () => {
-        if (game.action().take) return toast(game.ELSEWHERE);
-        if (await ask({ title: `Put ${p.name} back?`, text: 'This draw is undone. The name returns to the draw and the place opens again.', yes: 'Put back' })) tell(game.putBack(d.id), `${p.name} is back in the draw`);
+        if (await ask({ title: `Put ${p.name} back?`, text: 'This draw is undone. The name returns to the draw and the place opens again.', yes: 'Put back' })) tell(() => game.putBack(d.id), `${p.name} is back in the draw`);
       }));
   }
   function update() {

@@ -2,30 +2,33 @@
 // Nothing in here starts, stops or changes a draw by itself. It only passes a press on to game.js.
 import * as game from './game.js';
 import * as sound from './sound.js';
-import { get, subscribe, isAdmin } from './store.js';
+import { get, subscribe, isAdmin, online } from './store.js';
 import { createScreen } from './screen.js';
+import { told, isSending, onSending } from './told.js';
 import { h, toast, ask, release } from './dom.js';
 
 // A shaky hand or a double click must not do two steps. And when the raffle has just moved by itself, because the timer
 // ran out or another Admin pressed, a press already on its way was meant for the step before, so it does nothing.
 let last = -1000, moved = -1000, own = false, where = get().live.phase + (get().live.draw || '');
 subscribe(S => { const now = S.live.phase + (S.live.draw || ''); if (now === where) return; where = now; if (!own) moved = performance.now(); });
-export function guard(f) { const n = performance.now(); if (n - last < 350 || n - moved < 600) return; last = n; sound.wake(); own = true; try { f(); } finally { own = false; } }
+export function guard(f) { const n = performance.now(); if (isSending() || n - last < 350 || n - moved < 600) return; last = n; sound.wake(); own = true; try { told(f); } finally { own = false; } }
 
-// The big button. Taking the raffle from another device is asked about first.
-export async function press() {
-  const a = game.action(); if (!a.take) return a.run?.();
-  if (!await ask({ title: 'Run the raffle from here?', text: 'The other device stops running it. Do this if that device can\'t be used.', yes: 'Run it from here' })) return;
-  sound.wake(); const no = await a.run(); if (no) toast(no);
+// The big button.
+export const press = () => game.action().run?.();
+// Present full screen puts the sound on this device. When another device has it, that is asked about first.
+export async function takeStage(full) {
+  const by = game.presenter();
+  if (by && !await ask({ title: 'Present from this device?', text: `${by} is presenting on another device. The sound moves to this one. Every Admin can still run the draw.`, yes: 'Present from here' })) return;
+  full.enter(); const no = await game.show(!!by); if (no) toast(no); // full screen first: a browser allows it only right after the click
 }
 
 // Undoes the draw that is on the stage, after a question. Used by the Run page and by the strip.
 export async function undoDraw() {
   const id = get().live.draw, d = get().draws.find(d => d.id === id), name = d && get().people.find(p => p.id === d.person)?.name;
   if (!name || !await ask({ title: `Put ${name} back?`, text: 'This draw is undone. The name returns to the draw and the place opens again.', yes: 'Put back' })) return;
-  sound.wake(); const no = game.putBack(id); if (no) toast(no);
+  sound.wake(); await told(() => game.putBack(id));
 }
-const cameLate = () => { const no = game.markGiven(get().live.draw); if (no) toast(no); };
+export const cameLate = () => told(() => game.markGiven(get().live.draw));
 
 // Space, the arrows and page keys of a presentation clicker, Enter, N and Esc.
 export function keys(leave) {
@@ -43,20 +46,24 @@ export function keys(leave) {
   addEventListener('keydown', on); return () => removeEventListener('keydown', on);
 }
 
+// Whether somebody has clicked or pressed a key on this page since it was loaded. Browsers keep a page silent until then.
+let touched = false; const clicked = () => touched || !!navigator.userActivation?.hasBeenActive;
+
 // asPage: the frame already fills the window (#screen), so the strip stays for good and only real full screen comes and goes.
 export function presenter(frame, { asPage = false } = {}) {
-  let bar = null, main, side, came, undo, out, pages, hint, quiet = 0, intro = 0, off = null, real = false, hidden = false, x = -1, y = -1;
+  let bar = null, main, side, came, undo, out, pages, hint, first, still, quiet = 0, intro = 0, off = null, real = false, hidden = false, x = -1, y = -1;
 
   function paint() {
     const a = game.action(), called = a.run === game.present;
     // the hall can see this strip, so it takes the hall's words and never shows a.why
-    main.textContent = a.hall || a.text; main.disabled = !!a.off; side.hidden = !called; side.disabled = !get().live.until; came.hidden = !!a.take || get().live.phase !== 'missed'; undo.hidden = !!a.take || !['given', 'missed'].includes(get().live.phase);
+    main.textContent = isSending() ? 'Sending…' : a.hall || a.text; main.disabled = !!a.off || isSending(); side.hidden = !called; side.disabled = !get().live.until || isSending(); came.hidden = get().live.phase !== 'missed'; undo.hidden = !['given', 'missed'].includes(get().live.phase);
+    if (first) first.hidden = !silent();
     out.textContent = asPage && !real ? 'Full screen' : 'Leave full screen';
     if (pages) pages.hidden = real;
     frame.style.setProperty('--bar', bar.offsetHeight + 'px');
   }
   const hide = () => {
-    if (!bar || intro || bar.querySelector(':focus-visible')) return;
+    if (!bar || intro || silent() || bar.querySelector(':focus-visible')) return;
     bar.classList.remove('up'); frame.classList.add('idle');
   };
   function show() {
@@ -64,6 +71,9 @@ export function presenter(frame, { asPage = false } = {}) {
     bar.classList.add('up'); frame.classList.remove('idle'); frame.style.setProperty('--bar', bar.offsetHeight + 'px');
     clearTimeout(quiet); quiet = setTimeout(hide, 2500);
   }
+  // The raffle screen presents from the first click on it. Before that no browser lets it make a sound, so it doesn't take the sound from anyone.
+  const silent = () => asPage && online && !clicked() && !game.presenter();
+  const stage = e => { if (!asPage || (e.type === 'keydown' && ['Escape', 'Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key))) return; touched = true; if (!game.presenting()) game.show(); if (bar) paint(); };
   // a tap on a strip that can't be seen only brings it back
   const tap = f => e => { if (e.detail && hidden) return e.preventDefault(); f(e); };
   const moved = e => { if (e.clientX === x && e.clientY === y) return; x = e.clientX; y = e.clientY; show(); };
@@ -82,11 +92,12 @@ export function presenter(frame, { asPage = false } = {}) {
     out = h('button.btn.leave', { type: 'button', onclick: tap(() => (asPage && !real ? enter() : leave())) });
     pages = asPage && h('a.btn.pages', { href: '#run', onclick: tap(() => {}) }, 'Team pages');
     hint = h('p', {}, 'Space starts. Enter means present. N means not here. Esc leaves.');
-    bar = h('div.bar', { onfocusin: show, onfocusout: show }, main, side, came, undo, hint, pages, out);
+    first = asPage && h('p', { hidden: true }, 'Click once to turn the sound on.');
+    bar = h('div.bar', { onfocusin: show, onfocusout: show }, main, side, came, undo, hint, first, pages, out);
     frame.append(bar); frame.classList.add('on'); if (asPage) frame.classList.add('fill');
     addEventListener('pointermove', moved); frame.addEventListener('pointerdown', down, true); frame.addEventListener('click', release);
-    addEventListener('keyup', tabbed); document.addEventListener('fullscreenchange', changed);
-    off = subscribe(paint);
+    addEventListener('keyup', tabbed); document.addEventListener('fullscreenchange', changed); addEventListener('pointerdown', stage); addEventListener('keydown', stage);
+    off = subscribe(paint); still = onSending(paint); if (asPage && clicked()) game.show();
     intro = setTimeout(() => { intro = 0; hint.remove(); frame.style.setProperty('--bar', bar.offsetHeight + 'px'); hide(); }, 4000);
     paint(); show();
   }
@@ -102,9 +113,9 @@ export function presenter(frame, { asPage = false } = {}) {
   }
   function drop() {
     if (!bar) return;
-    clearTimeout(quiet); clearTimeout(intro); intro = 0; off();
+    clearTimeout(quiet); clearTimeout(intro); intro = 0; off(); still(); game.unshow();
     removeEventListener('pointermove', moved); frame.removeEventListener('pointerdown', down, true); frame.removeEventListener('click', release);
-    removeEventListener('keyup', tabbed); document.removeEventListener('fullscreenchange', changed);
+    removeEventListener('keyup', tabbed); document.removeEventListener('fullscreenchange', changed); removeEventListener('pointerdown', stage); removeEventListener('keydown', stage);
     bar.remove(); bar = null; frame.style.removeProperty('--bar'); real = false; frame.classList.remove('on', 'fill', 'idle');
   }
   const exit = () => { if (document.fullscreenElement === frame) document.exitFullscreen().catch(() => {}); };

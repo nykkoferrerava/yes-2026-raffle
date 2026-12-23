@@ -3,6 +3,7 @@ import * as R from './rules.js';
 import * as store from './store.js';
 import * as game from './game.js';
 import * as sound from './sound.js';
+import { told } from './told.js';
 import { h, toast, ask, time, head, field } from './dom.js';
 const { get, change } = store;
 
@@ -18,7 +19,7 @@ export function setup(root) {
   const clear = h('button.btn.danger', { onclick: async () => {
     if (game.isBusy()) return toast('Finish the draw on screen first.');
     if (!await ask({ title: 'Clear every draw?', text: 'All winners are removed and everyone goes back in the draw. The names stay. This cannot be undone.', type: 'CLEAR', yes: 'Clear the draws', danger: true })) return;
-    toast(game.clearDraws() || 'Every draw cleared');
+    if (!await told(game.clearDraws)) toast('Every draw cleared');
   } }, 'Clear the draws, keep the names');
   const wipe = h('button.btn.danger', { onclick: async () => {
     if (game.isBusy()) return toast('Finish the draw on screen first.');

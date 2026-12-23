@@ -173,7 +173,21 @@ function draws(d, S, k, v, m, c) {
   if (was && !mine && !(was.dev === c.device && was.status === 'called')) return; if (!was && d.recs[k]) return;
   put(d, k, { id: did, person: x.person, cat: x.cat, key: text(x.key).slice(0, 8), at: was ? was.at : c.time(v.at), by: was ? was.by : m.name, dev: was ? was.dev : c.device, status: v.status, ...(v.done ? { done: c.time(v.done) } : {}), ...(typeof v.back === 'boolean' ? { back: v.back } : {}) });
 }
-const claim = (d, m, c) => put(d, 'desk', { device: c.device, by: m.name, at: Date.now() });
+// The desk is the device that runs the raffle. show: the window on it that presents, so it has the sound and gets every other Admin's presses.
+const claim = (d, m, c, show) => put(d, 'desk', { device: c.device, by: m.name, at: Date.now(), ...(goodId(show) ? { show } : {}) });
+function desk(d, S, v, m, c) {
+  admin(m); if (!v) return; if (!S.desk || v.take === true) return claim(d, m, c, v.show);
+  if (S.desk.device === c.device && typeof v.show === 'string' && v.show !== (S.desk.show || '')) claim(d, m, c, v.show);
+}
+// A press on another Admin's device goes to the one that presents, which does it and answers. Both lists only live for some seconds.
+const ACTS = ['step', 'ready', 'standby', 'present', 'miss', 'putBack', 'markGiven', 'markBack', 'clearDraws', 'removePractice'];
+const brief = (list, x) => [...(list || []).filter(y => Date.now() - y.at < 20000).slice(-9), { ...x, at: Date.now() }];
+function ask(d, S, v, m) {
+  admin(m); if (!goodId(v?.id) || !ACTS.includes(v.act) || !Array.isArray(v.args) || v.args.length > 2 || !v.args.every(x => typeof x === 'boolean' || (typeof x === 'string' && x.length <= 40))) throw new No(400, 'That can\'t be read.');
+  if (!S.desk?.show) throw new No(409, 'Nobody is presenting any more. Press again.');
+  put(d, 'ask', brief(val(d, 'ask'), { id: v.id, act: v.act, args: v.args, saw: text(v.saw).slice(0, 80), by: m.name }));
+}
+function reply(d, S, v, m, c) { admin(m); if (goodId(v?.id) && S.desk?.device === c.device) put(d, 'reply', brief(val(d, 'reply'), { id: v.id, no: str(v.no, 160) })); }
 function live(d, S, v, m, c) {
   admin(m); if (S.desk && S.desk.device !== c.device) return; // the other device decides what is on screen
   if (!v || !PHASES.includes(v.phase)) throw new No(400, 'That can\'t be shown.');
@@ -193,7 +207,7 @@ function prizes(d, v, m) {
   put(d, 'prizes', base.map(p => { const x = v.find(x => x?.id === p.id); if (!p.count || !x?.count) return p; return { ...p, count: Object.fromEntries(Object.keys(p.count).map(k => [k, Number.isInteger(x.count[k]) && x.count[k] >= 0 && x.count[k] <= 999 ? x.count[k] : p.count[k]])) }; }));
 }
 // One press of a button is one batch. It is saved whole or not at all, and never twice.
-const KEYS = /^(event|prizes|live|desk|(people|draws)\/[a-z0-9]{8,40})$/;
+const KEYS = /^(event|prizes|live|desk|ask|reply|(people|draws)\/[a-z0-9]{8,40})$/;
 function batch(d, b, m, c) {
   if (!goodId(b?.id) || !Array.isArray(b.ops) || b.ops.length > 3000) throw new No(400, 'That can\'t be read.');
   if (d.seen.includes(b.id)) return;
@@ -205,7 +219,7 @@ function batch(d, b, m, c) {
     if (kind === 'people') did.push(people(d, S, k, v, m, c));
     else if (kind === 'draws') { draws(d, S, k, v, m, c); S.draws = S.draws.filter(x => x.id !== k.slice(6)); if (val(d, k)) S.draws.push(val(d, k)); }
     else {
-      if (k === 'desk') { admin(m); if (v && (!S.desk || v.take === true)) claim(d, m, c); }
+      if (k === 'desk') desk(d, S, v, m, c); else if (k === 'ask') ask(d, S, v, m); else if (k === 'reply') reply(d, S, v, m, c);
       else if (k === 'live') live(d, S, v, m, c); else if (k === 'event') event(d, v, m); else prizes(d, v, m);
       S.desk = val(d, 'desk'); S.event = { ...S.event, ...val(d, 'event') };
     }
@@ -215,16 +229,23 @@ function batch(d, b, m, c) {
   d.seen.push(b.id);
 }
 
+// Which Admin devices have the raffle open. When one is watching, the raffle device starts each spin a moment later, so that all of them start together.
+const WATCH = 3 * MIN, unnoted = (d, body, device) => body.watch === true && goodId(body.device) && !(Date.now() - (val(d, 'watch') || {})[device] < WATCH);
+const watch = (d, device) => put(d, 'watch', Object.fromEntries([...Object.entries(val(d, 'watch') || {}).filter(([k, at]) => k !== device && Date.now() - at < 10 * MIN).slice(-20), [device, Date.now()]]));
+
 async function sync({ body, token }, db) {
   const list = Array.isArray(body.batches) ? body.batches.slice(0, 100) : [], device = goodId(body.device) ? body.device : 'unknown';
   if (!/^[0-9a-f]{64}$/.test(text(token))) throw new No(401, 'Sign in again.'); // not a sign-in at all: said without reading the database
-  if (!list.length) { const d = (await db.read()).doc || empty(); return changes(d, who(d, token), body); }
+  if (!list.length) { const d = (await db.read()).doc || empty(), m = who(d, token); if (!m.admin || !unnoted(d, body, device)) return changes(d, m, body); }
+  // late: the device's clock against this one, with the trip here still in it. ahead: the same without the trip, as the device worked it out from earlier answers.
+  // It is believed only when that leaves a trip that is possible. Otherwise the device's clock was changed a moment ago.
   return tx(db, d => {
-    const m = who(d, token), done = [], refused = [], now = Date.now(), shift = when(body.now) ? now - when(body.now) : 0, c = { device, shift, time: t => (when(t) ? Math.max(now - 14 * DAY, Math.min(now, when(t) + shift)) : now) }, rev = d.rev;
+    const m = who(d, token), done = [], refused = [], now = Date.now(), late = when(body.now) ? now - when(body.now) : 0, trip = late - body.ahead, shift = trip > -250 && trip < 15000 ? Math.round(body.ahead) : late, c = { device, shift, time: t => (when(t) ? Math.max(now - 14 * DAY, Math.min(now, when(t) + shift)) : now) }, rev = d.rev;
     for (const b of list) {
       const was = { rev: d.rev, recs: { ...d.recs } };
       try { batch(d, b, m, c); done.push(b.id); } catch (e) { if (!(e instanceof No)) throw e; d.rev = was.rev; d.recs = was.recs; refused.push({ id: text(b?.id).slice(0, 40), why: e.message }); }
     }
+    if (m.admin && unnoted(d, body, device)) watch(d, device);
     return { save: d.rev !== rev, give: { ...changes(d, m, body), done, refused } };
   });
 }
@@ -271,11 +292,13 @@ const signOut = ({ body, token }, db) => tx(db, d => {
 const ROUTES = { sync, in: signIn, owner: ownerIn, team, wipe, out: signOut };
 // req: { path, method, body (text), token, ip }. Gives back { status, body }.
 export async function handle(req, db, env = {}) {
+  const from = Date.now();
   try {
     const f = Object.hasOwn(ROUTES, req.path) && ROUTES[req.path]; if (!f) throw new No(404, 'Not found.'); if (req.method !== 'POST') throw new No(405, 'Not allowed.');
     if (text(req.body).length > 900000) throw new No(413, 'Too much at once.');
     let body; try { body = JSON.parse(req.body || '{}'); } catch { throw new No(400, 'That can\'t be read.'); } if (!body || typeof body !== 'object' || Array.isArray(body)) throw new No(400, 'That can\'t be read.');
-    return { status: 200, body: await f({ ...req, body }, db, env) };
+    const out = await f({ ...req, body }, db, env); if (out.epoch) { out.now = Date.now(); if (out.me?.role === 'Admin') out.took = out.now - from; } // for the devices' clocks: the time as the answer leaves and, for Admins, how long it took here
+    return { status: 200, body: out };
   } catch (e) {
     if (e instanceof No) return { status: e.status, body: { why: e.message } };
     console.error(e); return { status: 500, body: { why: 'Something went wrong. It will try again.' } };

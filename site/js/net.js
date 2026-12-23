@@ -48,7 +48,7 @@ function build() {
   sent = new Set(); waiting = q.length; refusals = lost(auth.user);
   for (const b of q) {
     for (const [k, v] of b.ops) {
-      if (v === null) delete recs[k]; else recs[k] = k === 'event' ? { ...fresh().event, ...recs.event, ...v } : k === 'prizes' ? numbers(recs.prizes || fresh().prizes, v) : v;
+      if (v === null) delete recs[k]; else recs[k] = k === 'event' ? { ...fresh().event, ...recs.event, ...v } : k === 'prizes' ? numbers(recs.prizes || fresh().prizes, v) : k === 'reply' ? [...(recs.reply || []), v] : v;
       if (k.startsWith('people/')) sent.add(k.slice(7));
     }
     if (b.note) recs['log/' + b.id] = { at: b.at, who: b.who, what: b.note };
@@ -72,6 +72,8 @@ export const me = () => (auth ? { user: auth.user, name: auth.name, role: auth.r
 export const isAdmin = () => auth?.role === 'Admin';
 export const setMe = u => { if (!u) signOut(); };
 export const here = () => !S.desk || S.desk.device === DEVICE;
+// Whether another Admin device has the raffle open now. The server notes them, by its own clock.
+export const watched = () => Object.entries(S.watch || {}).some(([d, at]) => d !== DEVICE && Date.now() + ahead - at < 7 * 60000);
 export const net = () => ({ off, waiting, lost: refusals });
 export const unsent = id => sent.has(id);
 // For the sign-in page: whether the person was signed out, and whose names are still waiting here (from the last day only).
@@ -83,6 +85,11 @@ export const atDoor = () => {
 export const forget = id => { if (auth) { drop(lostKey(auth.user) + id); refresh(); } };
 
 /* ---- changes ---- */
+// One press is one batch, saved here before anything is sent.
+function save(ops, note) {
+  const at = Date.now(), id = uid();
+  write(`${queueKey(auth.user)}${String(at).padStart(15, '0')}-${String(++count).padStart(6, '0')}-${id}`, JSON.stringify({ id, at, ops, note: note || '', who: auth.name, ep: data(auth.user).epoch }));
+}
 const strings = s => new Map([...flatten(s)].filter(([k]) => !k.startsWith('team/')).map(([k, v]) => [k, JSON.stringify(v)])); // the team changes only through addMember and friends
 let count = 0;
 export function change(fn, note) {
@@ -102,10 +109,7 @@ export function change(fn, note) {
     for (const k of before.keys()) if (!after.has(k)) ops.push([k, null]);
     // the first Admin device to move the stage becomes the raffle device
     if (!S.desk && isAdmin() && ops.some(([k, v]) => k === 'live' && v.phase !== 'standby')) ops.unshift(['desk', { device: DEVICE, by: auth.name, at: Date.now() }]);
-    if (ops.length || note) {
-      const at = Date.now(), id = uid();
-      write(`${queueKey(auth.user)}${String(at).padStart(15, '0')}-${String(++count).padStart(6, '0')}-${id}`, JSON.stringify({ id, at, ops, note: note || '', who: auth.name, ep: data(auth.user).epoch }));
-    }
+    if (ops.length || note) save(ops, note);
   } finally { shown = ''; refresh(); }
   pump(); return out;
 }
@@ -133,6 +137,12 @@ function lane(user, fn) {
   };
   const p = chain.then(run); chain = p.catch(() => {}); return p;
 }
+// How far the server's clock is in front of this device's. The quickest trip tells it best, so that one is kept: until a quicker one, for ten minutes, or until somebody changes this device's clock.
+let ahead = 0, sure = Infinity, tuned = 0;
+function tune(r, from, to) {
+  const trip = Math.max(0, to - from - (r.took || 0)), is = Math.round(r.now - to + trip / 2);
+  if (trip <= sure || to < tuned || to - tuned > 10 * 60000 || Math.abs(is - ahead) > trip + sure + 200) { ahead = is; sure = trip; tuned = to; }
+}
 // Times in the server's records are by its clock. Move them onto this device's clock.
 const TIMES = { live: ['at', 'until', 'since'], draws: ['at', 'done'], people: ['at'], log: ['at'], desk: ['at'], team: ['at'] };
 function onMyClock(k, v, ahead) {
@@ -142,13 +152,13 @@ function onMyClock(k, v, ahead) {
 const lose = (user, id, v, reason, has) => write(lostKey(user) + id, JSON.stringify({ id, name: v.name, purok: v.purok, group: v.group, why: reason, ...(has ? { old: `${has.name}, ${has.purok}, ${has.group}` } : {}) })); // old: a change was refused, and this is what the list still says
 
 // Takes an answer in. asked: the batches that were sent. since: what the request said this device already had.
-function apply(a, r, asked, since, mid) {
+function apply(a, r, asked, since) {
   const done = new Set(r.done), refused = new Map((r.refused || []).map(x => [x.id, x.why])), D = data(a.user);
   let known = D.recs;
   const old = r.epoch === D.epoch && r.rev < D.rev, gap = !r.full && since > D.rev; // late, or this copy was emptied while the request was out
   if (auth?.token === a.token && !old && !gap) {
     const desk = queue(a.user).flatMap(b => b.ops).filter(([k]) => k === 'desk').pop()?.[1] ?? D.recs.desk;
-    const wasDesk = !r.full && since > 0 && desk?.device === DEVICE, ahead = Math.round(r.now - mid);
+    const wasDesk = !r.full && since > 0 && desk?.device === DEVICE;
     const recs = r.full || !since ? {} : { ...D.recs };
     // the newest comes first: add them in the order they were made, which is the order they had here
     for (const [k, v] of Object.entries(r.recs).reverse()) { if (v == null) delete recs[k]; else recs[k] = onMyClock(k, v, ahead); }
@@ -156,7 +166,7 @@ function apply(a, r, asked, since, mid) {
       const mine = asked.filter(b => done.has(b.id)).flatMap(b => b.ops).filter(([k]) => k === 'live').pop()?.[1] ?? D.recs.live;
       if (mine) recs.live = mine;
     }
-    if (Object.keys(r.recs).length) news = Date.now();
+    if (Object.keys(r.recs).some(k => k !== 'watch')) news = Date.now();
     if (D.check || r.epoch !== D.epoch || r.rev !== D.rev || Object.keys(r.recs).length) write(dataKey(a.user), JSON.stringify({ epoch: r.epoch, rev: r.rev, recs }));
     known = recs;
     if (r.me && (r.me.name !== auth.name || r.me.role !== auth.role)) { auth = { ...auth, name: r.me.name, role: r.me.role }; keepTab(); write(AUTH, JSON.stringify(auth)); }
@@ -176,7 +186,7 @@ function apply(a, r, asked, since, mid) {
 async function exchange(a, name, extra, asked = []) {
   const D = data(a.user), since = D.rev, t0 = Date.now();
   const r = await post(name, { epoch: D.epoch, since, ...extra }, a.token);
-  if (r.status === 200 && r.d.epoch) { off = false; fails = 0; apply(a, r.d, asked, since, (t0 + Date.now()) / 2); write(atKey(a.user), `${Date.now()} ${TAB}`); }
+  if (r.status === 200 && r.d.epoch) { off = false; fails = 0; tune(r.d, t0, Date.now()); apply(a, r.d, asked, since); write(atKey(a.user), `${Date.now()} ${TAB}`); }
   else if (r.status === 401) { if (auth?.token === a.token) { ended = true; leave(); } }
   else if (name === 'sync' || !r.status || r.status >= 500) { off = true; fails++; }
   return r;
@@ -193,15 +203,19 @@ function outgoing(user) {
   }
   return out;
 }
-const sync = (a, asked) => exchange(a, 'sync', { now: Date.now(), device: DEVICE, batches: asked.map(({ id, at, ops, note }) => ({ id, at, ops, note })) }, asked);
+const sync = (a, asked) => exchange(a, 'sync', { now: Date.now(), ...(sure < Infinity ? { ahead } : {}), ...(onStage() ? { watch: true } : {}), device: DEVICE, batches: asked.map(({ id, at, ops, note }) => ({ id, at, ops, note })) }, asked);
 
 let running = false, again = false, timer = 0, touched = Date.now(), news = touched, force = true; // news: when something last changed on the site
 const hidden = () => document.visibilityState === 'hidden';
 const FORGOTTEN = 3 * 3600e3; // a laptop left open on the raffle for days must not use up the month
-const following = () => /^#(run|screen)/.test(location.hash) && !here() && Date.now() - Math.max(news, touched) < FORGOTTEN;
-const pace = () => (off ? WAITS[Math.min(fails, WAITS.length) - 1] : following() ? 1000 : Date.now() - touched > IDLE ? 15000 : isAdmin() ? 3000 : 4000);
+const onStage = () => /^#(run|screen)/.test(location.hash) && isAdmin();
+const following = () => onStage() && S.desk?.device !== DEVICE && Date.now() - Math.max(news, touched) < FORGOTTEN;
+const leading = () => isAdmin() && !!S.desk?.show && S.desk.device === DEVICE && Date.now() - Math.max(news, touched) < FORGOTTEN; // it presents: another Admin may press at any moment
+const lively = () => S.desk && Date.now() - news < 5 * 60000; // the raffle is moving: the next step should show on every screen at once
+let asking = 0;
+const pace = () => (off ? WAITS[Math.min(fails, WAITS.length) - 1] : asking || ((following() || leading()) && lively()) ? 250 : following() || leading() ? 1000 : Date.now() - touched > IDLE ? 15000 : isAdmin() ? 3000 : 4000);
 function schedule() {
-  clearTimeout(timer); if (!auth || running || (hidden() && !waiting)) return; // a hidden page with nothing to send stays quiet
+  clearTimeout(timer); if (!auth || running || (hidden() && !waiting && !leading())) return; // a hidden page with nothing to send stays quiet, unless it presents: a window over it hides it too
   timer = setTimeout(pump, pace());
 }
 async function pump() {
@@ -276,13 +290,32 @@ export async function wipe() {
   });
   refresh(); return why(r);
 }
-export async function takeDesk() {
-  const a = auth; if (!a) return AGAIN;
-  const take = { id: uid(), at: Date.now(), ops: [['desk', { take: true }]], note: 'Moved the raffle to this device' };
-  // Never saved to be sent later: taking the raffle over happens now or not at all.
-  const r = await lane(a.user, () => sync(a, [...outgoing(a.user).slice(0, 99), take]));
-  refresh(); pump(); return why(r) || r.d.refused?.find(x => x.id === take.id)?.why || '';
+// Something that has to happen now or not at all, so it is never saved to be sent later. Gives back '' or the reason it was refused.
+async function now(ops, note = '') {
+  const a = auth; if (!a) return AGAIN; const b = { id: uid(), at: Date.now(), ops, note };
+  const r = await lane(a.user, () => sync(a, [...outgoing(a.user).slice(0, 99), b]));
+  refresh(); pump(); return why(r) || r.d.refused?.find(x => x.id === b.id)?.why || '';
 }
+export const takeDesk = show => now([['desk', { take: true, ...(show ? { show } : {}) }]], 'Moved the raffle to this device');
+
+/* ---- presenting: one window has the picture, the sound and the last word; every Admin can press ---- */
+// show: this window's own mark while it presents, '' when it stops. Saved like any change, so it holds without internet.
+export function present(show) {
+  if (!auth || !isAdmin() || !here() || (S.desk?.show || '') === show) return;
+  save([['desk', { device: DEVICE, by: auth.name, at: Date.now(), show }]]); refresh(); pump();
+}
+// A press for the device that presents. Gives back its answer, '' or the reason, or null when it says nothing. saw: what was on the stage when it was pressed.
+export async function ask(act, args, saw, gone) {
+  const id = uid(); asking++;
+  try {
+    const no = await now([['ask', { id, act, args, saw }]]); if (no) return no;
+    for (const end = Date.now() + 6000; Date.now() < end; await new Promise(r => setTimeout(r, 60))) { const x = (S.reply || []).find(x => x.id === id); if (x) return x.no; if (gone()) return ''; if (!auth) return AGAIN; }
+    return null;
+  } finally { asking--; }
+}
+// The presses waiting for this device, oldest first. An old one is left alone: whoever pressed has given up on it.
+export const asks = () => (here() ? (S.ask || []).filter(q => Date.now() + ahead - q.at < 6000 && !(S.reply || []).some(x => x.id === q.id)) : []);
+export const reply = (id, no) => { if (auth) { save([['reply', { id, no, at: Date.now() }]]); refresh(); pump(); } };
 export async function signOut() {
   const a = auth; if (!a) return '';
   const all = !queue(a.user).length; // with something still unsent this device may be in the middle of a draw, so it keeps the raffle

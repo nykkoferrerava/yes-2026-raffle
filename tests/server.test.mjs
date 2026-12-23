@@ -219,6 +219,30 @@ test('times from a device with a wrong clock are moved onto the server\'s clock'
   const x = r.body.recs, near = (a, b) => assert.ok(Math.abs(a - b) < 3000, `${a - b}`);
   near(x.live.until, Date.now() + 20000); near(x.live.at, Date.now()); near(x[p[0]].at, Date.now() - 5000); assert.ok(x[p[0]].at <= r.body.now);
 });
+test('a slow line does not move the times of the raffle, once a device knows the server\'s clock', async () => {
+  const s = await site(), at = Date.now() + 1500; // this request was 800 ms on its way, from a device whose clock is right
+  const r = await s.call('sync', { device: DEV, now: Date.now() - 800, ahead: 0, batches: [batch([['live', { phase: 'run', cat: 'minor', at }]])] }, s.boss.token);
+  assert.equal(r.body.recs.live.at, at); assert.ok(Math.abs(r.body.now - Date.now()) < 200); assert.ok(r.body.took >= 0);
+  const odd = await s.call('sync', { device: DEV, now: Date.now(), ahead: 9e9, batches: [batch([['live', { phase: 'run', cat: 'minor', at }]])] }, s.boss.token); assert.ok(Math.abs(odd.body.recs.live.at - at) < 200, 'an impossible clock is not believed');
+  const jumped = await s.call('sync', { device: DEV, now: Date.now(), ahead: 3000, batches: [batch([['live', { phase: 'called', cat: 'minor', until: at }]])] }, s.boss.token); assert.ok(Math.abs(jumped.body.recs.live.until - at) < 200, 'its clock was changed since it last asked: the message would have arrived before it was sent');
+});
+test('an Admin device with the raffle open is noted, without a write each time it asks, and Encoders hear nothing of it', async () => {
+  const s = await site(), e = await s.member('ann'), write = s.db.write; let n = 0; s.db.write = (...a) => { n++; return write.apply(s.db, a); };
+  const r = await s.call('sync', { device: DEV, watch: true }, s.boss.token); assert.deepEqual(Object.keys(r.body.recs.watch), [DEV]); assert.equal(n, 1);
+  for (let i = 0; i < 5; i++) await s.call('sync', { device: DEV, watch: true }, s.boss.token); assert.equal(n, 1, 'one write is enough for a while');
+  await s.call('sync', { device: DEV2, watch: true }, s.boss.token); assert.deepEqual(Object.keys((await all(s, s.boss)).watch).sort(), [DEV, DEV2]);
+  await s.call('sync', { device: 'cccccccccccccccc', watch: true }, e.token); assert.deepEqual(Object.keys((await all(s, s.boss)).watch).sort(), [DEV, DEV2]); assert.equal((await all(s, e)).watch, undefined);
+});
+test('a press for the presenting device: only from Admins, only while one presents, only known presses, and Encoders hear nothing of it', async () => {
+  const s = await site(), e = await s.member('ann'), press = (o = {}) => ['ask', { id: 'press00000000001', act: 'step', args: [], saw: 'ready|minor|', ...o }];
+  assert.match(await one(s, s.boss, [press()], { device: DEV2 }), /Nobody is presenting/); assert.equal(await one(s, s.boss, [['desk', { take: true, show: 'window0000000001' }]], { device: DEV }), '');
+  assert.ok(await one(s, e, [press()], { device: DEV2 })); assert.ok(await one(s, e, [['reply', { id: 'press00000000001', no: '' }]], { device: DEV2 })); for (const bad of [{ act: 'start' }, { act: 'constructor' }, { args: 'x' }, { args: [{}] }, { args: ['x'.repeat(41)] }, { id: 'x' }]) assert.ok(await one(s, s.boss, [press(bad)], { device: DEV2 }), JSON.stringify(bad));
+  assert.equal((await all(s, s.boss)).ask, undefined, 'nothing of those was kept'); assert.equal(await one(s, s.boss, [press()], { device: DEV2 }), ''); const q = (await all(s, s.boss)).ask; assert.equal(q.length, 1); assert.equal(q[0].by, 'Boss'); assert.equal(q[0].act, 'step');
+  await one(s, s.boss, [['reply', { id: q[0].id, no: '' }]], { device: DEV2 }); assert.equal((await all(s, s.boss)).reply, undefined, 'only the presenting device answers'); await one(s, s.boss, [['reply', { id: q[0].id, no: 'x'.repeat(500) }]], { device: DEV }); assert.equal((await all(s, s.boss)).reply[0].no.length, 160);
+  const seen = await all(s, e); for (const k of ['desk', 'ask', 'reply', 'watch', 'live']) assert.equal(seen[k], undefined, k);
+  for (let i = 0; i < 30; i++) await one(s, s.boss, [press({ id: 'press000000001' + String(i).padStart(2, '0') })], { device: DEV2 }); assert.ok((await all(s, s.boss)).ask.length <= 10, 'the list stays short');
+  await one(s, s.boss, [['desk', { show: '' }]], { device: DEV2 }); assert.ok((await all(s, s.boss)).desk.show, 'another device cannot end it'); await one(s, s.boss, [['desk', { show: '' }]], { device: DEV }); assert.equal((await all(s, s.boss)).desk.show, undefined); assert.equal((await all(s, s.boss)).desk.device, DEV);
+});
 
 /* ---- replies ---- */
 function mirror() { // what a device keeps: the records it was sent

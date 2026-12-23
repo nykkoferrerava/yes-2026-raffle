@@ -168,15 +168,57 @@ async function raffle({ skew = 0 } = {}) {
 }
 const spinTo = async t => { t.game.step(); t.game.step(); assert.equal(t.S().live.phase, 'run'); await until(() => t.S().live.phase === 'called' && t.S().live.until, 'timer'); };
 
-test('the first Admin device to move the stage runs the raffle; the other follows with its own clock and cannot change it', async () => {
-  const { boss, two } = await raffle({ skew: 90000 });
+const noise = t => t.heard.filter(h => h[0] !== 'hush').length;
+test('nobody presents: the device that presses runs the raffle and sounds, and the next press on another device moves it there', async () => {
+  const { sv, boss, two } = await raffle({ skew: 90000 });
   assert.equal(two.st.here(), true); await spinTo(boss); assert.equal(boss.st.here(), true);
   await until(() => two.S().live.phase === 'called' && two.S().live.until, 'follows'); assert.equal(two.st.here(), false); assert.equal(two.S().desk.by, 'Boss');
   const mine = boss.S().live.until - Date.now(), theirs = two.S().live.until - (Date.now() + 90000); assert.ok(Math.abs(mine - theirs) < 1500, `timer off by ${mine - theirs}`);
-  assert.equal(two.game.action().take, true); assert.equal(two.game.action().text, 'Run the raffle from here');
-  const id = two.S().live.draw; for (const no of [two.game.step(), two.game.present(), two.game.miss(), two.game.putBack(id), two.game.markGiven(id), two.game.markBack(id, true), two.game.clearDraws(), two.game.removePractice()]) assert.match(String(no), /another device|Finish|no practice|spin/i);
-  assert.equal(two.game.putBack(id), 'The raffle is running on another device. Do this there.');
-  await two.game.resume(); await sleep(600); assert.equal(two.heard.filter(h => h[0] !== 'hush').length, 0, 'the follower made a sound'); assert.equal(two.S().live.phase, 'called');
+  await two.game.resume(); await sleep(800); assert.equal(noise(two), 0, 'the follower made a sound'); assert.equal(two.S().live.phase, 'called'); assert.equal(two.game.action().text, 'Present');
+  assert.equal(await two.game.present(), ''); assert.equal(two.S().live.phase, 'given'); assert.equal(two.st.here(), true); assert.equal(two.heard.at(-1)[0], 'applause');
+  await until(() => boss.S().live.phase === 'given' && !boss.st.here(), 'the first one hears'); const n = noise(boss); await sleep(400); assert.equal(noise(boss), n); assert.ok(!boss.heard.some(h => h[0] === 'applause'));
+  assert.equal(onRecord(sv).length, 1); assert.equal(onRecord(sv)[0].status, 'given');
+});
+for (const [name, gap] of [['at once', 0], ['a moment apart', 25], ['the other way round', -25]]) test(`nobody presents and two Admins press Start, ${name}: one winner`, async () => {
+  const { sv, boss, two } = await raffle(), three = await tab(sv, browser(), { hash: '#run' }); assert.equal(await three.st.signIn('boss', PIN), ''); boss.game.step(); await until(() => [two, three].every(t => t.S().live.phase === 'ready'), 'ready');
+  const press = async (t, ms) => { await sleep(Math.max(0, ms)); return t.game.step(); }; await Promise.all([press(boss, gap), press(two, -gap), press(three, 0)]);
+  await until(() => [boss, two, three].some(t => t.S().live.until), 'called'); await sleep(900); const all = [boss, two, three], D = sv.db.look().recs; assert.equal(onRecord(sv).length, 1, 'draws on record'); assert.equal(D.live.v.phase, 'called');
+  assert.equal(all.filter(t => t.st.here()).length, 1); for (const t of all) { assert.equal(t.S().draws.length, 1); assert.equal(t.S().live.draw, D.live.v.draw); assert.deepEqual(t.st.net().lost, []); } assert.ok(all.filter(t => t.heard.some(h => h[0] === 'say')).length <= 1, 'one voice');
+});
+const presents = async o => { const r = await raffle(o); assert.equal(await r.boss.game.show(), ''); await until(() => r.two.game.presenter() === 'Boss', 'the other one knows who presents'); assert.ok(r.boss.game.presenting() && !r.two.game.presenting()); return r; };
+test('one device presents: every press on another device is done there, with all the sound there', async () => {
+  const { sv, boss, two } = await presents({ skew: 90000 }), same = p => until(() => boss.S().live.phase === p && two.S().live.phase === p, 'both ' + p);
+  assert.equal(await two.game.step(), ''); await same('ready'); await two.game.step(); await same('run'); await until(() => two.S().live.phase === 'called' && two.S().live.until, 'called'); await sleep(750);
+  assert.equal(await two.game.present(), ''); await same('given'); const id = two.S().live.draw; assert.match(await two.game.markGiven(id), /already changed/, 'the reason comes back');
+  assert.equal(await two.game.putBack(id), ''); await until(() => !two.S().draws.length && !boss.S().draws.length, 'put back'); assert.equal(two.S().live.phase, 'standby');
+  assert.equal(boss.st.here(), true); assert.equal(two.st.here(), false); assert.equal(noise(two), 0, 'the other device made a sound'); for (const x of ['spin', 'chime', 'say', 'applause']) assert.ok(boss.heard.some(h => h[0] === x), 'no ' + x);
+  await until(() => !boss.st.net().waiting, 'sent'); assert.equal(sv.db.look().recs.desk.v.by, 'Boss');
+});
+test('two Admins press at the same moment: one spin, one draw, one result', async () => {
+  const { sv, boss, two } = await presents(), three = await tab(sv, browser(), { hash: '#run' }); assert.equal(await three.st.signIn('boss', PIN), ''); boss.game.step(); await until(() => [two, three].every(t => t.S().live.phase === 'ready'), 'ready');
+  const spins = () => boss.heard.filter(h => h[0] === 'spin').length; await Promise.all([two.game.step(), three.game.step(), two.game.step()]); await until(() => boss.S().live.until, 'called'); assert.equal(spins(), 1); await sleep(750);
+  await until(() => [two, three].every(t => t.S().live.phase === 'called' && t.S().live.until), 'all see the claim'); await Promise.all([two.game.present(), three.game.present(), three.game.miss()]); await until(() => boss.S().live.phase === 'given', 'given'); await sleep(500);
+  assert.equal(boss.S().live.phase, 'given', 'a second press must not go one step further'); assert.equal(boss.S().draws.length, 1); assert.equal(boss.heard.filter(h => h[0] === 'applause').length, 1); assert.equal(noise(two) + noise(three), 0);
+});
+test('two Admins press the button for the next step together: it goes one step, never two', async () => {
+  const { sv, boss, two } = await presents(), three = await tab(sv, browser(), { hash: '#run' }); assert.equal(await three.st.signIn('boss', PIN), ''); await until(() => three.game.presenter(), 'knows who presents');
+  await Promise.all([two.game.step(), three.game.step()]); await sleep(400); assert.equal(boss.S().live.phase, 'ready', 'the second press must not start a spin'); // from the event name
+  await until(() => [two, three].every(t => t.S().live.phase === 'ready'), 'ready'); await two.game.step(); await until(() => boss.S().live.until, 'called'); await sleep(750); boss.game.present(); await until(() => [two, three].every(t => t.S().live.phase === 'given'), 'given');
+  await Promise.all([two.game.step(), three.game.step()]); await sleep(400); assert.equal(boss.S().live.phase, 'ready', 'nor after a winner'); assert.equal(boss.S().draws.length, 1);
+});
+test('a press on the presenting device and one elsewhere at the same moment make one spin', async () => {
+  const { boss, two } = await presents(); boss.game.step(); await until(() => two.S().live.phase === 'ready', 'ready'); const far = two.game.step(); boss.game.step(); await far; await until(() => boss.S().live.until, 'called'); assert.equal(boss.heard.filter(h => h[0] === 'spin').length, 1); assert.equal(boss.S().draws.length, 1);
+});
+test('the presenting device is cut off: the press is told so, another one can carry on, and it gets the raffle and the sound back when it returns', async () => {
+  const { boss, two } = await presents(); boss.game.step(); await until(() => two.S().live.phase === 'ready', 'ready'); boss.down = true;
+  assert.equal(await two.game.step(), two.game.SILENT); assert.equal(two.S().live.phase, 'ready'); assert.equal(await two.game.takeOver(), ''); assert.equal(two.st.here(), true); await two.game.step(); assert.equal(two.S().live.phase, 'run');
+  boss.down = false; await until(() => !boss.st.here(), 'it hears'); assert.ok(!boss.game.presenting()); await until(() => two.S().live.phase === 'called' && two.S().live.until, 'called'); assert.equal(two.st.here(), true, 'not in the middle of a draw'); await sleep(750); await two.game.present();
+  await until(() => boss.game.presenting() && !two.st.here(), 'it presents again'); assert.equal(boss.S().draws.length, 1);
+});
+test('presenting moves only when asked for, and ends when the screen is left', async () => {
+  const { sv, boss, two } = await presents(); assert.equal(await two.game.show(), ''); assert.ok(!two.game.presenting() && boss.game.presenting(), 'opening a second screen takes nothing');
+  assert.equal(await two.game.show(true), ''); assert.ok(two.game.presenting()); await until(() => !boss.game.presenting() && boss.game.presenter() === 'Boss', 'the first one hears'); await sleep(3600); assert.ok(two.game.presenting(), 'the first one does not take it back by itself');
+  boss.game.unshow(); two.game.unshow(); await until(() => !sv.db.look().recs.desk.v.show && !boss.game.presenter(), 'nobody presents'); assert.equal(sv.db.look().recs.desk.v.device, two.S().desk.device);
 });
 for (const at of ['called', 'run']) test(`taking over in the middle of a ${at === 'run' ? 'spin' : 'claim'}: the new device carries on and the old one stops`, async () => {
   const { sv, boss, two } = await raffle(); boss.game.step(); boss.game.step(); if (at === 'called') await until(() => boss.S().live.until, 'timer');
@@ -267,4 +309,17 @@ test('when the raffle laptop signs out, another Admin just carries on, with noth
   const { sv, boss, two } = await raffle(); await spinTo(boss); await sleep(750); boss.game.present(); await until(() => !boss.st.net().waiting && two.S().live.phase === 'given', 'given'); assert.equal(two.st.here(), false);
   await boss.st.signOut(); await until(() => two.st.here(), 'freed'); assert.ok(!two.game.action().take); assert.equal(two.game.next(), undefined); await until(() => sv.db.look().recs.desk.v, 'the other one runs it');
   await until(() => !two.st.net().waiting, 'sent'); assert.equal(two.st.here(), true); assert.equal(two.S().live.phase, 'ready'); assert.equal(onRecord(sv).length, 1); assert.equal(onRecord(sv)[0].status, 'given');
+});
+
+/* ---- a phone runs the raffle, a laptop shows it ---- */
+test('with another Admin device watching, every spin starts and stops at the same moment on both', async () => {
+  const { sv, boss, two } = await raffle({ skew: 90000 }); boss.game.step(); await until(() => boss.st.watched() && two.S().live.phase === 'ready', 'the laptop is noticed');
+  const real = sv.fetch; sv.fetch = async (...a) => { await sleep(60); const r = await real(...a); await sleep(5); return r; }; // slower on the way there than back, as phones are
+  const t0 = Date.now(); boss.game.step(); const L = boss.S().live; assert.equal(L.phase, 'run'); assert.ok(L.at - t0 >= 1400 && L.at - t0 <= 1700, `starts ${L.at - t0} ms after the press`);
+  await until(() => two.S().live.phase === 'run', 'heard'); assert.ok(Date.now() < L.at, 'heard before it starts'); const apart = two.S().live.at - 90000 - L.at; assert.ok(Math.abs(apart) < 80, `apart by ${apart} ms`);
+  await until(() => boss.S().live.phase === 'called', 'called'); assert.ok(!boss.heard.slice(0, boss.heard.findIndex(h => h[0] === 'chime')).some(h => h[0] === 'hush'));
+});
+test('with nobody else watching the spin starts at the press, as before', async () => {
+  const { sv, boss } = await site({ encoders: [] }); hall(boss); await until(() => sv.people().length === 65, 'the hall'); boss.location.hash = '#run'; boss.game.ready('minor'); await sleep(400); assert.equal(boss.st.watched(), false);
+  const t0 = Date.now(); boss.game.start(); assert.ok(boss.S().live.at - t0 < 50); assert.deepEqual(boss.heard.at(-1), ['spin', 5000]);
 });

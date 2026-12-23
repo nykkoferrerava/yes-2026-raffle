@@ -18,6 +18,8 @@ Everyone who can still win has the same chance in each draw, using the browser's
 
 If the internet drops, names wait on the phone and are sent when it is back, and the raffle keeps running on the laptop.
 
+Every Admin can run the draw from their own phone or laptop. The device that presses **Present full screen** has all the sound, and every screen moves together.
+
 ## Try it on your computer
 
 Needs [Node](https://nodejs.org) 22.12 or newer.

@@ -13,7 +13,7 @@ if [[ "$1" != smooth ]]; then
   jobs=("event.mjs raffle" "encoder-phones.mjs" "journey.mjs" "control.mjs" "pages.mjs" "online.mjs raffle" "online.mjs desk" "whole-raffle.mjs" "event.mjs doors" "online.mjs told" "online.mjs names" "whole-raffle.mjs hard"
     "event.mjs before" "client.mjs" "late.mjs" "frame.mjs" "android.mjs" "iphone.mjs" "older.mjs" "sound.mjs" "dark.mjs")
   pool "$jobs[@]" node
-  AT_ONCE=2 pool "same.mjs local" "same.mjs online" # every page against the approved pictures: a countdown is in one of them, so not in a crowd
+  AT_ONCE=2 pool "same.mjs local" "same.mjs online" "together.mjs" "presenter.mjs" # not in a crowd: every page against the approved pictures, and phones and laptops that must move together, with the sound in one place
 fi
 [[ "$1" == smooth ]] && pool node
 [[ "$1" != rest ]] && pool "stage.mjs" # alone: it measures how smoothly the stage runs on this laptop

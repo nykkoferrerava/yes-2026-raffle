@@ -178,7 +178,12 @@ Where forms are typed in. Type the name, the Purok, the Group, press Enter, next
 - How far each Purok and Group has got, and the warning about Puroks with too few names.
 - Wild Card and General draw, once the Grand Prize is finished.
 - Put a draw back, change to given, show the event name.
-- **One device runs the raffle.** The first Admin device to move the stage becomes the raffle device. Another Admin's device shows the raffle as it happens and has one button, **Run the raffle from here**, in case the first laptop fails. A prize the first laptop gave without internet still counts as given when it is back. Only one laptop should press the raffle buttons: two Admins pressing Start at the same moment both get saved. When the Admin on the raffle device signs out, the raffle is free for the next Admin, except in the middle of a spin or a claim.
+- **Every Admin can run the draw** from their own phone or laptop: Start, Present, Not here, Next name, Put back. Two Admins pressing at the same moment make one draw: the first press counts.
+- **The presenting device has all the sound.** A device presents after **Present full screen**, or after the first click on the raffle screen (`#screen`). It does every other Admin's presses, and only it plays the sounds and the voice. The Run page on every Admin's device says who presents. A second device that presses Present full screen is asked first, because the sound moves there. Leaving full screen ends it.
+- **Nobody presents:** the device that presses runs the raffle and makes the sound.
+- **The presenting device stops answering** (closed, asleep, no internet): after 6 seconds the Admin who pressed is told, and can carry on from their own device. When the first one is back it gets the raffle and the sound again, between two draws. A prize it gave without internet still counts as given.
+- When the Admin on the raffle device signs out, the raffle is free for the next Admin, except in the middle of a spin or a claim. Once draws exist, removing a name or moving it to another Purok is done on the raffle device.
+- **All screens move together.** One Admin can press on a phone while a laptop shows the raffle screen. When another Admin device has the raffle open, the spin starts 1.5 seconds after the press, on every screen at the same moment. It still takes 5 seconds and stops on the name everywhere at once. Congratulations and the next name follow within about a second. With one device in use the spin starts at the press. Screens that show the raffle don't go dark.
 
 ### 6.6 Winners, Prizes, Team, Setup
 

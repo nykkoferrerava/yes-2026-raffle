@@ -61,4 +61,4 @@ export async function wipe() { replaceAll(fresh()); setMe(null); return ''; }
 export const signOut = () => setMe(null);
 
 /* ---- only the online database has these ---- */
-export const online = false, here = () => true, net = () => null, atDoor = () => null, unsent = () => false, takeDesk = () => {}, forget = () => {}, owner = () => false;
+export const online = false, here = () => true, watched = () => false, present = () => {}, ask = async () => '', asks = () => [], reply = () => {}, net = () => null, atDoor = () => null, unsent = () => false, takeDesk = () => {}, forget = () => {}, owner = () => false;

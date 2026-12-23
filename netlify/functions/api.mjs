@@ -26,4 +26,4 @@ export default async (req, context) => {
   return Response.json(out.body, { status: out.status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex' } });
 };
 // One connection may ask 1,200 times a minute. A whole hall behind one Wi-Fi address uses about a quarter of that; a script trying to use up the month does not get through.
-export const config = { path: '/api/*', rateLimit: { windowLimit: 1200, windowSize: 60, aggregateBy: ['ip', 'domain'] } };
+export const config = { path: '/api/*', rateLimit: { windowLimit: 2400, windowSize: 60, aggregateBy: ['ip', 'domain'] } };

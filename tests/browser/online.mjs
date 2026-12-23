@@ -133,10 +133,14 @@ if (part === 'raffle') {
 
 if (part === 'desk') {
   const lap = await setUp(), c = await browser(), two = await signIn(c, 'boss', '#run'); await two.evaluate(() => { location.hash = 'run'; }); await two.waitForSelector('.run .big .main');
-  const tv = await browser(), screen = await signIn(tv, 'boss', '#screen'); await screen.waitForSelector('.screen');
+  // The screen page presents once somebody has clicked it, and Playwright's own calls count as a click. This one is left untouched: in this part nobody presents.
+  const tv = await browser(); await tv.addInitScript(() => Object.defineProperty(navigator, 'userActivation', { value: { hasBeenActive: false, isActive: false } }));
+  const screen = await signIn(tv, 'boss', '#screen'); await screen.waitForSelector('.screen');
   await press(lap); await press(lap);
   ok(await until(two, "st.get().live.phase === 'called' && st.get().live.until"), 'the second Admin device follows');
-  ok(await big(two).innerText() === 'Run the raffle from here' && await two.locator('.run .why').innerText() === 'The raffle is running on another device. Do this there.', 'it says where the raffle runs and offers one button');
+  ok(await big(two).innerText() === 'Present' && await big(two).isEnabled() && await two.getByRole('button', { name: 'Not here', exact: true }).isEnabled(), 'it has the same buttons as the first');
+  ok(await two.locator('.run .keys.sound').innerText().then(t => /^Nobody is presenting\./.test(t), () => false) && !(await S(two)).desk.show, 'and it says nobody is presenting');
+  ok(await st(lap, 'st.here()') && !await st(two, 'st.here()'), 'the first device is the desk');
   ok(await screen.locator('.w-secs').waitFor().then(() => true, () => false), 'the raffle screen on a second computer shows the claim');
   const [x, y] = await Promise.all([lap, screen].map(p => p.locator('.screen .w-secs').innerText())); ok(Math.abs(x - y) <= 1, `the same timer on both: ${x} and ${y}`);
   ok(await lap.locator('.w-name').innerText() === await screen.locator('.w-name').innerText(), 'and the same name');
@@ -151,14 +155,18 @@ if (part === 'desk') {
   if (await two.locator('dialog[open]').count()) { await two.selectOption('#fx-p', other.purok); await two.fill('#fx-n', other.name + ' Jr'); await two.click('dialog[open] .btn.main'); }
   ok(await until(two, `st.get().people.some(p => p.name === ${JSON.stringify(other.name + ' Jr')}) && !st.net().waiting && !st.net().lost.length`), 'the spelling can still be fixed there');
   await two.evaluate(() => { location.hash = 'run'; }); await two.waitForSelector('.run .big .main');
-  const name = await screen.locator('.w-name').innerText();
-  await two.waitForTimeout(650); await big(two).click(); await two.locator('dialog[open] button[value=yes]').click(); // take the raffle over, in the middle of the claim
-  ok(await until(two, 'st.here()'), 'the second device runs the raffle now'); ok(await until(lap, '!st.here()'), 'the first one hears'); ok(await big(lap).innerText() === 'Run the raffle from here', 'and shows the button instead');
-  ok((await S(two)).live.phase === 'called' && await two.locator('.w-name').innerText() === name, 'the claim carries on with the same name');
-  await lap.keyboard.press('Enter'); await lap.waitForTimeout(400); ok((await S(lap)).live.phase === 'called', 'Enter on the old device does nothing'); ok(!await lap.locator('.toast').count(), 'and says nothing');
-  await press(two); ok(await until(two, "st.get().live.phase === 'given'"), 'given from the second device');
-  ok(await until(lap, "st.get().live.phase === 'given'") && await until(screen, "st.get().live.phase === 'given'"), 'the old device and the screen see it');
+  const name = await screen.locator('.w-name').innerText(), drawn = (await S(two)).draws.at(-1).id;
+  await press(two); // Present on the second device, in the middle of the claim: nobody presents, so the desk moves there
+  ok(!await two.locator('dialog[open]').count(), 'it is not asked anything');
+  ok(await until(two, "st.here() && st.get().live.phase === 'given'"), 'the second device is the desk now, and gave the prize'); ok(await until(lap, '!st.here()'), 'the first one hears');
+  const onRecord = async p => { const s = await S(p); return s.draws.length === 1 && s.draws[0].id === drawn && s.draws[0].status === 'given' && s.people.find(x => x.id === s.draws[0].person)?.name === name; };
+  ok(await onRecord(two) && await two.locator('.w-name').innerText() === name, 'the claim carried on: the same draw and the same name, given');
+  ok(await until(lap, "st.get().live.phase === 'given'") && await until(screen, "st.get().live.phase === 'given'"), 'the first device and the screen see it');
+  ok(await onRecord(lap) && !await lap.locator('.toast').count(), 'both devices agree, and the first says nothing');
   ok(await until(two, '!st.net().waiting'), 'sent'); const draws = db().filter(([k]) => k.startsWith('draws/')); ok(draws.length === 1 && draws[0][1].v.status === 'given', 'one draw, given');
+  await press(lap); // and the first device carries on: its next press brings the desk back
+  ok(await until(lap, "st.here() && st.get().live.phase === 'ready'") && await until(two, "!st.here() && st.get().live.phase === 'ready'"), 'the first device carries on, and both agree');
+  ok(await until(lap, '!st.net().waiting') && db().filter(([k]) => k.startsWith('draws/')).length === 1, 'still one draw on record');
 }
 
 await b.close(); site.close();

@@ -1,12 +1,19 @@
 // The raffle screen: turns the saved state into what the stage needs, and keeps the captions under the picture.
 // The winner's name goes to the picture only. Nothing about it is put in the page until the wall has stopped.
 import * as R from './rules.js';
-import { get, subscribe } from './store.js';
+import { get, subscribe, here } from './store.js';
 import { mount, hardware } from './stage.js';
 
 const SHOWN = ['called', 'given', 'missed'];
+// What the wall shows at this moment. A spin can be known a moment before it starts, so that every screen starts together. And a screen
+// that only watches doesn't wait to be told that five seconds have gone: it calls the name when the wall stops, like the raffle device.
+// A start further away than that means this computer's clock was changed.
+function due(L) {
+  if (L.phase !== 'run') return L.phase; const t = Date.now();
+  return t < L.at && L.at - t < 2500 ? 'ready' : !here() && t >= L.at + L.land ? 'called' : 'run';
+}
 export function model(S) {
-  const L = S.live, m = { phase: L.phase, cat: L.cat || '', draw: L.draw || '', at: L.at || 0, land: L.land || 5000, until: L.until || 0, early: !!L.early, secs: L.secs || S.event.secs, short: S.event.short, event: S.event.name, names: [], count: 0, any: S.people.length > 0 };
+  const L = S.live, now = due(L), m = { phase: now === 'called' && L.phase === 'run' && !R.pool(S, L.cat).some(p => p.id === L.pick) ? 'run' : now, cat: L.cat || '', draw: L.draw || '', at: L.at || 0, land: L.land || 5000, until: L.until || 0, early: !!L.early, secs: L.secs || S.event.secs, short: S.event.short, event: S.event.name, names: [], count: 0, any: S.people.length > 0 };
   if (m.phase === 'standby') { const st = R.stateMap(S); m.count = S.people.filter(p => st.get(p.id) === 'in').length; }
   else if (m.phase === 'ready' || m.phase === 'run') {
     m.names = R.pool(S, L.cat).map(p => p.name); m.count = m.names.length;
@@ -53,10 +60,13 @@ export function createScreen(host, { small = false } = {}) {
     const next = model(get()), key = o => o && [o.phase, o.draw, o.cat, o.count, o.until, o.secs, o.name, o.from, o.win, o.event, o.short, o.any, o.names.join('\n')].join('|');
     const changed = key(next) !== key(m), first = !m; m = next; if (!changed) return; art?.set(m, first); say(); art?.frame(left());
   }
-  const loop = () => { raf = requestAnimationFrame(loop); if (!art || !host.clientWidth) return; if (host.clientWidth !== W || host.clientHeight !== H) size(); clock(); art.frame(left()); };
+  const loop = () => { raf = requestAnimationFrame(loop); if (!art || !host.clientWidth) return; if (host.clientWidth !== W || host.clientHeight !== H) size(); if (m && due(get().live) !== m.phase) update(); clock(); art.frame(left()); };
+  // the screen this is on must not go dark in the middle of the raffle
+  let lock = null; const awake = () => { if (document.visibilityState === 'visible') navigator.wakeLock?.request('screen').then(l => { if (dead) l.release(); else lock = l; }, () => {}); };
+  document.addEventListener('visibilitychange', awake); awake();
   const ro = new ResizeObserver(size); ro.observe(host);
   const off = subscribe(update); update(); build(false); raf = requestAnimationFrame(loop);
   // The condensed letters arrive a moment after the page. Draw again once they are here.
   Promise.all([600, 800, 900].map(w => document.fonts?.load(`${w} 100px "Sofia Cond"`, 'AñŁ'))).then(() => !dead && art?.repaint(), () => {});
-  return { size, probe: () => art?.probe(), destroy() { dead = true; cancelAnimationFrame(raf); off(); ro.disconnect(); art?.dispose(); host.replaceChildren(); host.classList.remove('screen', 'small', 'tall'); } };
+  return { size, probe: () => art?.probe(), destroy() { dead = true; document.removeEventListener('visibilitychange', awake); lock?.release().catch(() => {}); cancelAnimationFrame(raf); off(); ro.disconnect(); art?.dispose(); host.replaceChildren(); host.classList.remove('screen', 'small', 'tall'); } };
 }

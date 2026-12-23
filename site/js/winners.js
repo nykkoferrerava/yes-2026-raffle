@@ -12,7 +12,7 @@ const cell = v => (/^[=+\-@]/.test(v) ? "'" + v : String(v));
 export function winners(main) {
   let show = 'all';
   const seg = h('div.seg', { role: 'group', 'aria-label': 'Result' }, [['all', 'All'], ['given', 'Given'], ['missed', 'Missed']].map(([k, t]) => h('button', { type: 'button', 'data-k': k, onclick: () => { show = k; update(); } }, t)));
-  const find = h('input', { type: 'search', id: 'find', placeholder: 'Name, Purok or Group', autocomplete: 'off', spellcheck: false, oninput: () => update() });
+  const find = h('input', { type: 'search', id: 'find', placeholder: 'Name, Purok or Group', autocomplete: 'off', oninput: () => update() });
   find.setAttribute('aria-label', 'Search the winners');
   const body = h('tbody'), tally = h('dl.score'), back = h('p.soft'), none = h('p.none');
   const rows = S => {

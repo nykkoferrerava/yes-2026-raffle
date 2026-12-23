@@ -10,7 +10,7 @@ const told = () => {
   return [n.ended && h('p.note', { role: 'alert' }, 'You were signed out. Sign in again, or ask an Admin for a new PIN.'),
     ...n.held.map(x => h('p.note', {}, `${plural(x.n, 'name')} typed by ${x.who} ${x.n === 1 ? 'is' : 'are'} still waiting on this ${DEVICE}. ${x.who} has to sign in here to send ${x.n === 1 ? 'it' : 'them'}.`))];
 };
-const username = () => ({ type: 'text', autocapitalize: 'none', autocorrect: 'off', spellcheck: false, maxLength: 20, enterKeyHint: 'next' });
+const username = () => ({ type: 'text', autocapitalize: 'none', maxLength: 20, enterKeyHint: 'next' });
 // Online, signing in needs the internet: say so at once and don't leave the button spinning.
 const reach = (btn, label, job) => (online && !navigator.onLine ? NONET : working(btn, online && label, job));
 

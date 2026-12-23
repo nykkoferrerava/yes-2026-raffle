@@ -2,7 +2,7 @@
 import * as R from './rules.js';
 import * as store from './store.js';
 import * as game from './game.js';
-import { h, toast, plural, notSaved, ask, copy, picker, options, head, table, field, seen, DEVICE } from './dom.js';
+import { h, toast, plural, notSaved, ask, popup, copy, picker, options, head, table, field, seen, DEVICE } from './dom.js';
 const { get, change, me, isAdmin, online, unsent } = store;
 const WAIT = 'Wait for the spin to finish.';
 const drawn = (S, id) => S.draws.some(d => d.person === id);
@@ -13,7 +13,7 @@ export function names(root) {
   const practice = h('button.btn', { onclick: () => { const no = game.addPractice(); if (no) toast(no); } }, 'Add practice names');
   const copyBtn = h('button.btn', { onclick: () => copy(['Name\tPurok\tGroup\tAdded by', ...get().people.map(p => [p.name, p.purok, p.group, p.by].map(v => (/^[=+\-@]/.test(v) ? "'" + v : v)).join('\t'))].join('\n'), 'Copied. Paste it into a spreadsheet.') }, 'Copy list');
   const closeBtn = h('button.btn', { onclick: toggle });
-  const name = h('input', { type: 'text', id: 'nm', maxLength: 80, autocomplete: 'off', autocapitalize: 'words', spellcheck: false, enterKeyHint: 'next', oninput: () => { say('', ''); check(); }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); if (R.cleanName(name.value) && !check()) { P.el.focus(); seen(go); } } } });
+  const name = h('input', { type: 'text', id: 'nm', maxLength: 80, autocomplete: 'off', autocapitalize: 'words', enterKeyHint: 'next', oninput: () => { say('', ''); check(); }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); if (R.cleanName(name.value) && !check()) { P.el.focus(); seen(go); } } } });
   name.setAttribute('aria-describedby', 'nm-err');
   const err = h('p.err', { id: 'nm-err', role: 'alert' }), P = picker('p', R.PUROKS, 'Purok', (v, k) => { say('', ''); G.el.focus(); if (k) G.feed(k); }, wrong), G = picker('g', R.GROUPS, 'Group', () => { say('', ''); go.focus(); }, k => wrong(P.value.slice(1) + k));
   function wrong(n) { P.set(''); P.el.focus(); say('err', `There is no P${n}. Choose P1 to P13.`); }
@@ -76,7 +76,7 @@ export function names(root) {
       tally.replaceChildren(...R.PUROKS.map(k => h('li' + (low.has(k) ? '.low' : ''), {}, h('span', {}, k), ' ', h('b', {}, S.people.filter(p => p.purok === k).length))));
       shortBox.replaceChildren(...R.shortText(S).map(t => h('p', {}, t)));
     }
-    tools.hidden = !S.people.length; name.disabled = go.disabled = no; form.inert = no;
+    tools.hidden = !S.people.length; name.disabled = go.disabled = no; form.inert = no; form.toggleAttribute('inert', no);
     // the list is only rebuilt when something in it changed, so a button being used is not swapped out
     const key = JSON.stringify([S.people, S.draws.map(d => d.person), c, admin, online && S.people.filter(p => unsent(p.id)).map(p => p.id)]); if (key !== drawnKey) { drawnKey = key; list(); }
     if (last) sayAdded(last);
@@ -107,7 +107,7 @@ export function names(root) {
   const elsewhere = S => !store.here() && S.draws.length > 0; // once draws exist, who is in which Purok is decided on the raffle device
   function fix(p) {
     if (game.isSpinning()) return toast(WAIT);
-    const n = h('input', { type: 'text', id: 'fx-n', value: p.name, maxLength: 80 }), a = h('select', { id: 'fx-p' }, options(R.PUROKS)), b = h('select', { id: 'fx-g' }, options(R.GROUPS)), er = h('p.err', { role: 'alert' });
+    const n = h('input', { type: 'text', id: 'fx-n', value: p.name, maxLength: 80, autocomplete: 'off', autocapitalize: 'words' }), a = h('select', { id: 'fx-p' }, options(R.PUROKS)), b = h('select', { id: 'fx-g' }, options(R.GROUPS)), er = h('p.err', { role: 'alert' });
     a.value = p.purok; b.value = p.group; const lock = drawn(get(), p.id); a.disabled = b.disabled = lock;
     const save = e => {
       e.preventDefault(); const v = R.cleanName(n.value), same = R.findSame(get(), v, p.id);
@@ -122,7 +122,7 @@ export function names(root) {
     };
     const d = h('dialog', { onclose: () => d.remove() }, h('form', { noValidate: true, onsubmit: save }, h('h2', {}, 'Fix this name'), h('div', {}, field('Name', 'fx-n', n), er), field('Purok', 'fx-p', a), field('Group', 'fx-g', b),
       lock && h('p.soft', {}, 'This person has been drawn, so only the spelling can change.'), h('div.acts', {}, h('button.btn', { type: 'button', onclick: () => d.close() }, 'Cancel'), h('button.btn.main', {}, 'Save'))));
-    document.body.append(d); d.showModal(); n.select();
+    document.body.append(d); popup(d); n.select();
   }
   async function remove(p) {
     const why = () => (game.isSpinning() ? WAIT : drawn(get(), p.id) ? 'This person has been drawn. Put that draw back in Winners first.' : elsewhere(get()) ? game.ELSEWHERE : '');

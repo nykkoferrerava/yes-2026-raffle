@@ -16,6 +16,7 @@ if [[ "$1" != smooth ]]; then
 batch "journey.mjs" "pages.mjs" "frame.mjs" "control.mjs"
 batch "whole-raffle.mjs" "whole-raffle.mjs hard" "client.mjs" "late.mjs"
 batch "online.mjs names" "online.mjs told" "online.mjs raffle" "online.mjs desk"
+batch "iphone.mjs" "encoder-phones.mjs" "older.mjs" # Safari's engine, ten Android sizes, and phones from before 2022
 batch "event.mjs before" "event.mjs doors" "event.mjs raffle" "dark.mjs" # a whole event: 6 phones, 2 laptops
 batch "same.mjs local" "same.mjs online" "android.mjs" "sound.mjs" # same: every page against the approved pictures
 fi

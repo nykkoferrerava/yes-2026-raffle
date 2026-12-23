@@ -41,13 +41,14 @@ Set one secret environment variable, `OWNER_CODE`, to at least 20 random charact
 npm test
 ```
 
-The browser checks need Google Chrome:
+The browser checks need Google Chrome, and Safari's engine for the iPhone check:
 
 ```bash
+npx playwright install webkit
 tests/browser/all.sh
 ```
 
-They include a whole event with 6 phones and 2 laptops, and compare every page with the approved pictures. The pictures were taken on a Mac, so text can look slightly different elsewhere.
+They include the Encoder's pages on iPhone and Android sizes, a whole event with 6 phones and 2 laptops, and compare every page with the approved pictures. The pictures were taken on a Mac, so text can look slightly different elsewhere.
 
 ## No real names here
 

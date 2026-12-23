@@ -1,7 +1,7 @@
 // Who can sign in.
 import * as R from './rules.js';
 import * as store from './store.js';
-import { h, toast, ask, copy, options, head, table, field, pinField, goodPin, goodUser, working, seen, nextTo, NONET, BADPIN, BADUSER } from './dom.js';
+import { h, toast, ask, popup, copy, options, head, table, field, pinField, goodPin, goodUser, working, seen, nextTo, NONET, BADPIN, BADUSER } from './dom.js';
 const { get, me, online } = store;
 // Online the team lives in the database, so changing it needs the internet.
 const reach = (btn, label, job) => (online && !navigator.onLine ? NONET : working(btn, online && label, job));
@@ -14,7 +14,7 @@ function join() {
 }
 
 export function team(root) {
-  const nm = h('input', { type: 'text', id: 'tm-n', autocomplete: 'off', autocapitalize: 'words', enterKeyHint: 'next', maxLength: 40, onkeydown: nextTo(() => us) }), us = h('input', { type: 'text', id: 'tm-u', autocomplete: 'off', autocapitalize: 'none', spellcheck: false, enterKeyHint: 'next', maxLength: 20, onkeydown: nextTo(() => pin.input) });
+  const nm = h('input', { type: 'text', id: 'tm-n', autocomplete: 'off', autocapitalize: 'words', enterKeyHint: 'next', maxLength: 40, onkeydown: nextTo(() => us) }), us = h('input', { type: 'text', id: 'tm-u', autocomplete: 'off', autocapitalize: 'none', enterKeyHint: 'next', maxLength: 20, onkeydown: nextTo(() => pin.input) });
   const pin = pinField('tm-p'), role = h('select', { id: 'tm-r' }, options(['Encoder', 'Admin'])), err = h('p.err', { role: 'alert' }), body = h('tbody');
   const submit = h('button.btn.main', { type: 'submit' }, 'Add person'); let drawnKey = '';
   const no = (text, el) => { err.textContent = text; el.focus(); seen(err); };
@@ -37,7 +37,7 @@ export function team(root) {
       if (why) { er.textContent = why; seen(er); return; } d.close(); toast('New PIN saved');
     };
     const d = h('dialog', { onclose: () => d.remove() }, h('form', { noValidate: true, onsubmit: save }, h('h2', {}, 'New PIN for ' + t.name), h('div', {}, field('6-digit PIN', 'np', f.el), er), h('div.acts', {}, h('button.btn', { type: 'button', onclick: () => d.close() }, 'Cancel'), ok)));
-    document.body.append(d); d.showModal(); f.input.focus();
+    document.body.append(d); popup(d); f.input.focus();
   }
   async function remove(t, btn) {
     if (!await ask({ title: `Remove ${t.name}?`, text: 'They can no longer sign in. The names they typed stay.', yes: 'Remove', danger: true })) return;

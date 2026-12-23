@@ -2,17 +2,26 @@
 export function h(tag, props = {}, ...kids) {
   const [t, ...cls] = tag.split('.'), e = document.createElement(t || 'div'); if (cls.length) e.className = cls.join(' ');
   for (const [k, v] of Object.entries(props || {})) { if (v == null || v === false) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k in e && !['list', 'form'].includes(k)) e[k] = v; else e.setAttribute(k, v === true ? '' : v); }
+  // Every box here takes names and usernames: the phone must not "correct" them. As attributes, because an iPhone reads any text set the other way as "on".
+  if (t === 'input' && ['text', 'search'].includes(e.type)) { e.setAttribute('autocorrect', 'off'); e.setAttribute('spellcheck', 'false'); }
   e.append(...kids.flat(9).filter(x => x != null && x !== false)); return e;
 }
 let tt; export function toast(text) { document.querySelector('.toast')?.remove(); const t = h('div.toast', { role: 'status' }, text); (document.fullscreenElement || document.body).append(t); clearTimeout(tt); tt = setTimeout(() => t.remove(), 3200); }
 export const time = ms => new Date(ms).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
 export const plural = (n, one, many = one + 's') => n.toLocaleString('en') + ' ' + (n === 1 ? one : many);
 export const notSaved = lost => (lost.every(l => l.old) ? plural(lost.length, 'change was', 'changes were') : plural(lost.length, 'name was', 'names were')) + ' not saved';
+// Opens a window over the page. Phones from before 2022 can't do that by themselves, so there it is laid over the page by hand.
+export function popup(d) {
+  if (d.showModal) return d.showModal();
+  d.className = 'nomodal'; d.setAttribute('open', '');
+  d.close = v => { if (v != null) d.returnValue = v; d.removeAttribute('open'); d.dispatchEvent(new Event('close')); };
+  d.addEventListener('click', e => { const b = e.target.closest('button'); if (b?.value) { e.preventDefault(); d.close(b.value); } });
+}
 export function ask({ title, text, type, yes = 'Yes', danger, cancel = true }) { // a question the person has to answer; type is a word they must type first
   return new Promise(done => {
     const go = h('button.btn.main' + (danger ? '.danger.full' : ''), { value: 'yes', disabled: !!type }, yes), box = type && h('input', { type: 'text', id: 'ask-type', autocomplete: 'off', oninput: e => { go.disabled = e.target.value.trim() !== type; } });
     const d = h('dialog', { onclose: () => { done(d.returnValue === 'yes'); d.remove(); if (document.querySelector('.run,.frame')) document.activeElement?.blur(); /* the clicker must work again at once */ } }, h('form', { method: 'dialog' }, h('h2', {}, title), text && h('p', {}, text), type && h('div', {}, h('label', { htmlFor: 'ask-type' }, `Type ${type} to continue`), box), h('div.acts', {}, cancel && h('button.btn', { value: 'no', formNoValidate: true }, 'Cancel'), go)));
-    (document.fullscreenElement || document.body).append(d); d.showModal();
+    (document.fullscreenElement || document.body).append(d); popup(d);
   });
 }
 // After a click or a tap the focus is let go, so the next Space goes to the raffle. The keyboard keeps its place.
@@ -57,7 +66,7 @@ export const seen = el => el.scrollIntoView({ block: 'nearest' });
 // When a phone keyboard opens, keep the box being typed in on screen, with its label and its message.
 function keepSeen() {
   const at = document.activeElement;
-  if (matchMedia('(pointer:coarse)').matches && at?.matches('input:not([type=checkbox],[type=range])')) seen(at.closest('.pin')?.parentElement || at.parentElement);
+  if (matchMedia('(pointer:coarse)').matches && at?.matches('input:not([type=checkbox],[type=range])')) (at.closest('.pin')?.parentElement || at.parentElement).scrollIntoView({ block: innerHeight < 400 ? 'start' : 'nearest' }); // little is left above the keyboard: the box goes to the top, so its message fits under it
 }
 globalThis.visualViewport?.addEventListener('resize', keepSeen);
 // On a phone keyboard, Next goes to the following box while that box is still empty; otherwise the form is sent.

@@ -50,7 +50,7 @@ function build() {
     }
     if (b.note) recs['log/' + b.id] = { at: b.at, who: b.who, what: b.note };
   }
-  return assemble(structuredClone(recs)); // a copy: a page can change it, and a refused change can still be undone
+  return assemble(JSON.parse(JSON.stringify(recs))); // a copy: a page can change it, and a refused change can still be undone
 }
 // Everything a page can see comes from these. When none of it changed there is nothing to build or redraw, even mid spin.
 let seen = '';

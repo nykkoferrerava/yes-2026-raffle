@@ -11,9 +11,9 @@ const offline = () => online && (!navigator.onLine || !!store.net()?.off);
 export function names(root) {
   const sub = h('p.soft'), total = h('b'), totalWord = h('span'), tally = h('ul.tally', { 'aria-label': 'Names in each Purok' }), shortBox = h('div.short'), added = h('p.status', { role: 'status' });
   const practice = h('button.btn', { onclick: () => { const no = game.addPractice(); if (no) toast(no); } }, 'Add practice names');
-  const copyBtn = h('button.btn', { onclick: () => copy(['Name\tPurok\tGroup\tAdded by', ...get().people.map(p => [p.name, p.purok, p.group, p.by].map(v => (/^[=+\-@]/.test(v) ? "'" + v : v)).join('\t'))].join('\n'), 'Copied. Paste it into a spreadsheet.') }, 'Copy list');
+  const copyBtn = h('button.btn', { onclick: () => copy(['Name\tPurok\tGroup\tAdded by', ...get().people.map(p => [p.name, p.purok, p.group, p.by].map(v => (/^[=+\-@"]/.test(v) ? "'" + v : v)).join('\t'))].join('\n'), 'Copied. Paste it into a spreadsheet.') }, 'Copy list');
   const closeBtn = h('button.btn', { onclick: toggle });
-  const name = h('input', { type: 'text', id: 'nm', maxLength: 80, autocomplete: 'off', autocapitalize: 'words', enterKeyHint: 'next', oninput: () => { say('', ''); check(); }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); if (R.cleanName(name.value) && !check()) { P.el.focus(); seen(go); } } } });
+  const name = h('input', { type: 'text', id: 'nm', maxLength: 80, autocomplete: 'off', autocapitalize: 'words', enterKeyHint: 'next', oninput: () => { if (fixing && !kin()) fixing = ''; say('', ''); check(); }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); if (R.cleanName(name.value) && !check()) { P.el.focus(); seen(go); } } } });
   name.setAttribute('aria-describedby', 'nm-err');
   const err = h('p.err', { id: 'nm-err', role: 'alert' }), P = picker('p', R.PUROKS, 'Purok', (v, k) => { say('', ''); G.el.focus(); if (k) G.feed(k); }, wrong), G = picker('g', R.GROUPS, 'Group', () => { say('', ''); go.focus(); }, k => wrong(P.value.slice(1) + k));
   function wrong(n) { P.set(''); P.el.focus(); say('err', `There is no P${n}. Choose P1 to P13.`); }
@@ -27,6 +27,8 @@ export function names(root) {
     h('div.names.summary', {}, h('div.count', {}, total, totalWord), h('div', {}, tally, shortBox)),
     h('div.names', {}, form, h('div', {}, tools, h('div.list', {}, table(['Name', 'Purok', 'Group', 'Added by', ''], body)), more)));
 
+  // A refused name put back in the form is settled only by a name that shares a word with it. Another person typed over it leaves it in the list above.
+  const words = t => R.sameKey(t).split(' ').filter(Boolean), kin = () => { const l = store.net()?.lost.find(x => x.id === fixing), w = words(l?.name); return words(name.value).some(x => w.includes(x)); };
   function check() { const same = R.cleanName(name.value) && R.findSame(get(), name.value); err.textContent = same ? `Already on the list: ${same.name}, ${same.purok}, ${same.group}, added by ${same.by}. If this is another person, add a middle initial.` : ''; name.classList.toggle('bad', !!same); return !!same; }
   function say(cls, text) { last = null; added.className = 'status ' + cls; added.textContent = text; }
   // Without internet the name is only on this device, and the message has to say so.
@@ -79,7 +81,7 @@ export function names(root) {
     tools.hidden = !S.people.length; name.disabled = go.disabled = no; form.inert = no; form.toggleAttribute('inert', no);
     // the list is only rebuilt when something in it changed, so a button being used is not swapped out
     const key = JSON.stringify([S.people, S.draws.map(d => d.person), c, admin, online && S.people.filter(p => unsent(p.id)).map(p => p.id)]); if (key !== drawnKey) { drawnKey = key; list(); }
-    if (last) sayAdded(last);
+    if (last) { if (store.net()?.lost.some(l => l.id === last.id)) say('', ''); else sayAdded(last); } // it was refused after all: the list above says so, and this line must not say "Added"
     showLost(no);
   }
   function showLost(closed) {

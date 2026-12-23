@@ -62,7 +62,7 @@ if (part === 'names') {
   // two windows of one browser
   const c = await browser(), w1 = await signIn(c, 'boss', '#names'), w2 = await c.open('#names');
   await w1.evaluate(() => { location.hash = 'names'; });
-  await w2.waitForSelector('#nm'); site.net.down = true; await type(w1, 'Window One', 'P7'); await type(w2, 'Window Two', 'P8');
+  await w1.waitForSelector('#nm'); await w2.waitForSelector('#nm'); site.net.down = true; await type(w1, 'Window One', 'P7'); await type(w2, 'Window Two', 'P8');
   ok(await until(w1, 'st.get().people.length === 6') && await until(w2, 'st.get().people.length === 6'), 'two windows share one copy');
   await back(w1, w2); ok(await until(w1, '!st.net().waiting') && await later(() => saved().includes('Window Two')), 'sent');
   ok(saved().filter(n => n.startsWith('Window')).length === 2 && db().filter(([k, x]) => k.startsWith('log/') && /Added Window/.test(x.v.what)).length === 2, 'two windows: each name saved and recorded once');
@@ -71,7 +71,7 @@ if (part === 'names') {
 // what an Encoder's phone says when something happened that they did not do
 if (part === 'told') {
   const lap = await laptop(['ana', 'ben']), a = await browser({ phone: true }), door = p => p.locator('.door').innerText();
-  let one = await signIn(a, 'ana'); const plain = await (await browser({ phone: true })).open(); await plain.waitForSelector('#u'); ok(!/signed out|waiting/.test(await door(plain)), 'nothing extra is said when nothing happened');
+  let one2, one = await signIn(a, 'ana'); const plain = await (await browser({ phone: true })).open(); await plain.waitForSelector('#u'); ok(!/signed out|waiting/.test(await door(plain)), 'nothing extra is said when nothing happened');
   await type(one, 'Juan Santos'); ok(await later(() => saved().length === 1), 'one name saved');
   // the Admin gives a new PIN while the phone is in use
   ok(await st(lap, "st.newPin({ user: 'ana', name: 'ANA' }, '482914')") === '', 'new PIN'); await one.waitForSelector('#u', { timeout: 15000 });
@@ -84,14 +84,24 @@ if (part === 'told') {
   await one.screenshot({ path: out + 'online-names-waiting.png' });
   await a.setOffline(false); await one.fill('#u', 'ana'); await one.fill('#p', '482914'); await one.press('#p', 'Enter'); await one.waitForSelector('#nm'); ok(await later(() => saved().length === 3), 'signed in again: both are sent');
   await one.click('text=Sign out'); await one.waitForSelector('#u'); ok(!/waiting/.test(await door(one)), 'and nothing is said any more');
+  // a refused name put back in the form stays listed until that name is dealt with, whatever is typed over it
+  await type(one2 = await signIn(await browser({ phone: true }), 'ben'), 'Пётр Santos', 'P6'); ok(await until(one2, 'st.net().lost.length === 1'), 'a name with letters the raffle can not use is refused');
+  ok(!/Added/.test(await one2.locator('.entry .status').innerText()), 'and the line above Add no longer says it was added');
+  await one2.locator('.pick.p').focus(); await one2.keyboard.type('6'); ok(await one2.evaluate(() => { const g = document.querySelector('.pick.p'), b = document.getElementById(g.getAttribute('aria-activedescendant')); return b?.textContent === 'P6' && b.getAttribute('aria-checked') === 'true'; }), 'a Purok chosen by keyboard is told to a screen reader');
+  for (const over of ['Maria Clara', 'Josefa Santiago']) {
+    await one2.click('.refused >> text=Put back in the form'); if (over === 'Maria Clara') await one2.fill('#nm', ''); await type(one2, over, 'P7'); ok(await later(() => saved().includes(over)), over + ' is saved');
+    ok(await one2.locator('.refused').innerText().then(t => /Пётр Santos/.test(t), () => false), 'and the refused name is still listed after ' + (over === 'Maria Clara' ? 'clearing the box' : 'typing straight over it'));
+  }
+  await one2.click('.refused >> text=Put back in the form'); await type(one2, 'Pyotr Santos', 'P6'); ok(await later(() => saved().includes('Pyotr Santos')) && await until(one2, '!st.net().lost.length'), 'spelled again it is saved, and the list of refused names is empty');
+  const before = saved().length;
   // a change the server refuses is not a missing name
-  const two = await signIn(await browser({ phone: true }), 'ben'); await type(two, 'Maria Reyes', 'P2', 'KAD'); ok(await later(() => saved().length === 4), 'four names');
-  await two.context().setOffline(true); await two.click('[aria-label="Fix Maria Reyes"]'); await two.fill('#fx-n', 'Maria Reyez'); await two.click('dialog[open] .btn.main');
+  const two = await signIn(await browser({ phone: true }), 'ben'); await type(two, 'Maria Reyes', 'P2', 'KAD'); ok(await later(() => saved().length === before + 1), 'one more name');
+  await two.context().setOffline(true); await two.click('[aria-label="Fix Maria Reyes"]'); ok(await two.getByRole('dialog', { name: 'Fix this name' }).count() === 1, 'a window has a name for a screen reader'); await two.fill('#fx-n', 'Maria Reyez'); await two.click('dialog[open] .btn.main');
   await st(lap, "st.change(S => { S.event.closed = true; }, 'Closed the list')"); ok(await until(lap, '!st.net().waiting'), 'list closed');
   await two.context().setOffline(false); await back(two); ok(await until(two, 'st.net().lost.length === 1 && !st.net().waiting'), 'the change is refused');
   const top = await two.locator('.refused').innerText(); ok(/1 change was not saved/.test(top) && /Still on the list as Maria Reyes, P2, KAD\./.test(top), 'it says the change was not made and the person is still on the list: ' + top.replace(/\s+/g, ' ').slice(0, 160));
   ok(/1 change was not saved/.test(await two.locator('.netbar').innerText()), 'the line at the bottom says the same'); ok(!await two.locator('.refused >> text=Put back in the form').count(), 'and does not offer to add the person again'); await two.screenshot({ path: out + 'online-change-refused.png' });
-  await two.click('.refused >> text=Dismiss'); ok(!await two.locator('dialog[open]').count() && await until(two, '!st.net().lost.length'), 'one tap clears it'); ok(saved().filter(n => /Maria/.test(n)).length === 1, 'she is on the list once');
+  await two.click('.refused >> text=Dismiss'); ok(!await two.locator('dialog[open]').count() && await until(two, '!st.net().lost.length'), 'one tap clears it'); ok(saved().filter(n => /Maria Rey/.test(n)).length === 1, 'she is on the list once');
 }
 
 const setUp = async () => {

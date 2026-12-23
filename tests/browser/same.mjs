@@ -42,7 +42,8 @@ async function shoot([size, viewport], [name, user, page, stage, act, none]) {
   else { await p.goto(url + '#signin'); if (user) { await p.fill('#u', user); await p.fill('#p', user === 'boss' ? '482913' : '204816'); await p.click('.btn.main'); await p.waitForSelector('#u', { state: 'detached' }); await p.evaluate(h => { location.hash = h; }, page); await p.reload(); } } // opened again, so nothing stays lit from the tap on Sign in
   await p.waitForSelector({ signin: '#u', names: '#nm', run: '.run', winners: '.winners', prizes: '.page h1', team: '#tm-n', setup: '.set', screen: '.screenpage' }[page]); await p.evaluate(() => document.fonts.ready); await p.clock.runFor(900);
   if (page !== 'signin' && !none) await p.waitForFunction(n => !document.querySelector('.boot'), null, { polling: 50 }); await act?.(p); await p.clock.runFor(5200); await p.evaluate(() => { document.activeElement?.blur?.(); scrollTo(0, 0); }); await p.clock.runFor(60);
-  const buf = await p.screenshot({ fullPage: page !== 'screen', animations: 'disabled', caret: 'hide' }); await c.close(); sv?.close(); return [`${size}-${name}`, buf];
+  // Chrome can smear its first long picture while it is also drawing a 3D stage: on the plain pages, where nothing moves, it counts once two in a row are identical
+  const take = () => p.screenshot({ fullPage: page !== 'screen', animations: 'disabled', caret: 'hide' }); let buf = await take(); for (let i = 0; i < 5 && !/screen|run/.test(page); i++) { const next = await take(), same = next.equals(buf); buf = next; if (same) break; } await c.close(); sv?.close(); return [`${size}-${name}`, buf];
 }
 // Counts the pixels that clearly differ, in a browser page, so nothing extra has to be installed.
 const judge = await b.newPage(); const compare = (x, y) => judge.evaluate(async ([x, y]) => {

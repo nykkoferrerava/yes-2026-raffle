@@ -384,3 +384,12 @@ test('asking for news with nothing new is cheap with a full list', async () => {
   times.sort((a, b) => a - b); console.log(`  nothing new: median ${times[15].toFixed(1)} ms, slowest ${times[29].toFixed(1)} ms, document ${Math.round(JSON.stringify(doc).length / 1024)} KB`);
   assert.ok(times[15] < 10);
 });
+test('adding a person counts once and says so, although the database lost its first answer', async () => {
+  const s = await site(), write = s.db.write; let n = 0; s.db.write = async (...a) => { const ok = await write.apply(s.db, a); return n++ ? ok : false; };
+  const r = await s.call('team', { act: 'add', user: 'ann', name: 'Ann', role: 'Encoder', pin: '222222' }, s.boss.token); assert.equal(r.status, 200, r.body.why); assert.ok(r.body.recs['team/ann']);
+  assert.equal((await s.call('team', { act: 'add', user: 'ann', name: 'Ann', role: 'Encoder', pin: '222222' }, s.boss.token)).status, 409);
+});
+test('someone without a sign-in can not make the website read its database', async () => {
+  const s = await site(), read = s.db.read; let n = 0; s.db.read = (...a) => { n++; return read.apply(s.db, a); };
+  for (const t of [undefined, '', 'x', 'g'.repeat(64)]) assert.equal((await s.call('sync', {}, t)).status, 401); assert.equal(n, 0); assert.equal((await s.call('sync', {}, s.boss.token)).status, 200); assert.equal(n, 1);
+});

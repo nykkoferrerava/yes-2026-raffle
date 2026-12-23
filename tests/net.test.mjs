@@ -46,7 +46,7 @@ async function tab(sv, b = browser(), { hash = '', skew = 0, session = new Map()
   t.env = {
     localStorage: storage(b, t), sessionStorage: { getItem: k => session.get(k) ?? null, setItem: (k, v) => session.set(k, String(v)), removeItem: k => session.delete(k) },
     addEventListener: listen, document: { visibilityState: 'visible', addEventListener: listen }, navigator: { locks: b.locksApi, onLine: true },
-    fetch: (u, o) => (t.dead ? Promise.reject(new Error('closed')) : sv.fetch(u, o)), location: t.location, history: { replaceState: (_, __, url) => { t.location.hash = url.includes('#') ? url.slice(url.indexOf('#')) : ''; } },
+    fetch: (u, o) => (t.dead || t.down ? Promise.reject(new Error('closed')) : sv.fetch(u, o)), location: t.location, history: { replaceState: (_, __, url) => { t.location.hash = url.includes('#') ? url.slice(url.indexOf('#')) : ''; } },
     setTimeout: (f, ms = 0) => { const h = setTimeout(() => { timers.delete(h); !t.dead && f(); }, ms / 20); timers.add(h); return h; }, clearTimeout: h => { clearTimeout(h); timers.delete(h); }, Date: Skewed, sound: t.heard,
   };
   const n = __tabs.push(t.env) - 1, d = fs.mkdtempSync(path.join(os.tmpdir(), 'yesnet-')); dirs.push(d);
@@ -225,3 +225,42 @@ test('names keep their order once sent, so the wall does not reshuffle', async (
 test('an answer with no news tells the pages nothing, so nothing is redrawn in the middle of a spin', async () => {
   const { sv, boss } = await site(); await sleep(400); let told = 0; boss.st.subscribe(() => told++); const n = sv.log.length; await sleep(600); assert.ok(sv.log.length > n, 'it stopped asking'); assert.equal(told, 0);
 });
+
+/* ---- two Admin devices ---- */
+const hall = boss => { for (let i = 1; i <= 13; i++) for (const c of 'ABCDE') add(boss, `Person ${c} ${'abcdefghijklm'[i - 1]}`, 'P' + i); };
+const second = async (sv, boss, n) => { assert.equal(await boss.st.addMember({ name: 'Second', user: 'second', role: 'Admin', pin: PIN }), ''); const t = await phone(sv, 'second'); await until(() => t.S().people.length === n, 'the list on the second device'); return t; };
+const onRecord = sv => Object.entries(sv.db.look().recs).filter(([k, x]) => k.startsWith('draws/') && x.v).map(([, x]) => x.v);
+const give = async t => { t.game.start(); await until(() => t.S().live.phase === 'called', 'called', 9000); await sleep(750); t.game.present(); };
+for (const how of ['taken over', 'started by the other device']) test(`prizes given on a laptop without internet stay given, although the raffle was ${how} meanwhile`, async () => {
+  const { sv, boss } = await site({ encoders: [] }); hall(boss); await until(() => sv.people().length === 65, 'the hall'); const other = await second(sv, boss, 65);
+  if (how === 'taken over') { boss.game.ready('minor'); await until(() => sv.db.look().recs.desk, 'the raffle device'); boss.down = true; } else { boss.down = true; boss.game.ready('minor'); }
+  await give(boss); if (how === 'taken over') assert.equal(await other.st.takeDesk(), ''); else { other.game.ready('minor'); await until(() => sv.db.look().recs.desk, 'the raffle device'); }
+  boss.down = false; boss.fire('online'); await until(() => !boss.st.net().waiting, 'sent', 9000);
+  assert.deepEqual(onRecord(sv).map(d => d.status), ['given']); assert.deepEqual(boss.S().draws.map(d => d.status), ['given']);
+});
+test('an Admin is told when a removal was not taken, and that the person is still on the list', async () => {
+  const { sv, boss } = await site({ encoders: [] }); hall(boss); await until(() => sv.people().length === 65, 'the hall'); const other = await second(sv, boss, 65);
+  const x = other.S().people[3]; other.down = true; other.st.change(S => { S.people = S.people.filter(p => p.id !== x.id); }, 'Removed ' + x.name);
+  boss.game.ready('minor'); boss.game.start(); await until(() => onRecord(sv).length, 'a draw', 9000); other.down = false; other.fire('online'); await until(() => !other.st.net().waiting, 'sent', 9000);
+  assert.ok(sv.people().includes(x.name)); assert.equal(other.st.net().lost.length, 1); assert.equal(other.st.net().lost[0].name, x.name); assert.equal(other.st.net().lost[0].old, `${x.name}, ${x.purok}, ${x.group}`); assert.match(other.st.net().lost[0].why, /another device/);
+});
+test('two Admins changing different prize numbers keep both, also when one is late', async () => {
+  const { sv, boss } = await site({ encoders: [] }), other = await second(sv, boss, 0); other.down = true;
+  other.st.change(S => { S.prizes[0].count.P2 = 3; }, 'P2'); assert.equal(other.S().prizes[0].count.P2, 3); assert.equal(other.S().prizes[0].count.P3, 2); assert.equal(other.S().prizes.length, boss.S().prizes.length);
+  boss.st.change(S => { S.prizes[0].count.P1 = 4; }, 'P1'); await until(() => !boss.st.net().waiting, 'the first'); other.down = false; other.fire('online'); await until(() => !other.st.net().waiting, 'the second', 9000);
+  for (const t of [boss, other]) await until(() => t.S().prizes[0].count.P1 === 4 && t.S().prizes[0].count.P2 === 3, 'both numbers', 9000);
+});
+test('while a refused name is held by this page alone, the warning about storage stays', async () => {
+  const { sv } = await site(), a = await phone(sv), real = a.env.localStorage.setItem; a.env.localStorage.setItem = (k, v) => { if (String(v).length > 120) throw new Error('full'); real(k, v); };
+  add(a, 'Juan Cruz'); await until(() => !a.st.net().waiting, 'sent'); add(a, 'juan cruz'); await until(() => a.st.net().lost.length, 'refused'); await sleep(200); assert.equal(a.st.isTemporary(), true);
+});
+test('a second Admin device follows the raffle every second, but one forgotten for hours goes quiet, and wakes when touched', async () => {
+  const { sv, boss } = await site({ encoders: [] }); hall(boss); await until(() => sv.people().length === 65, 'the hall'); const other = await second(sv, boss, 65);
+  boss.game.ready('minor'); await until(() => other.S().desk, 'the raffle device'); other.location.hash = '#run'; let n;
+  const asked = async ms => { const from = sv.log.length; await sleep(ms); return sv.log.length - from; }; boss.close(); await sleep(100);
+  n = await asked(1000); assert.ok(n >= 8, 'while the raffle is on it asks all the time: ' + n);
+  const D = other.env.Date, on = by => { D.now = () => Date.now() + by; }; on(2 * 3600e3); n = await asked(1000); assert.ok(n >= 8, 'also after a two-hour break: ' + n);
+  on(4 * 3600e3); await sleep(100); n = await asked(1000); assert.ok(n <= 3, 'forgotten for hours it hardly asks: ' + n);
+  other.fire('pointerdown'); n = await asked(1000); assert.ok(n >= 8, 'touched, it follows again: ' + n);
+});
+

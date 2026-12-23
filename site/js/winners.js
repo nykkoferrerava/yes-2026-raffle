@@ -7,7 +7,7 @@ import { h, toast, time, plural, ask, copy } from './dom.js';
 const STATUS = { given: 'Given', missed: 'Missed', called: 'Being called' };
 const COLS = ['No.', 'Name', 'Purok', 'Group', 'Prize', 'Time', 'Result'];
 // a spreadsheet would run a cell that starts like a sum, so it is pasted as text
-const cell = v => (/^[=+\-@]/.test(v) ? "'" + v : String(v));
+const cell = v => (/^[=+\-@"]/.test(v) ? "'" + v : String(v));
 
 export function winners(main) {
   let show = 'all';

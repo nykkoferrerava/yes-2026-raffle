@@ -50,6 +50,12 @@ tests/browser/all.sh
 
 They include the Encoder's pages on iPhone and Android sizes, a whole event with 6 phones and 2 laptops, and compare every page with the approved pictures. The pictures were taken on a Mac, so text can look slightly different elsewhere.
 
+`tests/browser/many-encoders.mjs` puts 12 phones and 2 laptops on a hosted test copy at once. It empties that copy, so it only accepts an address that starts with `try--`. Such a copy has its own database:
+
+```bash
+netlify deploy --no-build --dir dist --functions netlify/functions --alias try
+```
+
 ## No real names here
 
 Never commit real names: no lists, spreadsheets, photos of forms or screenshots with real people. Every name in this repository is made up.

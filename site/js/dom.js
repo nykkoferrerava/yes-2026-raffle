@@ -12,6 +12,7 @@ export const plural = (n, one, many = one + 's') => n.toLocaleString('en') + ' '
 export const notSaved = lost => (lost.every(l => l.old) ? plural(lost.length, 'change was', 'changes were') : plural(lost.length, 'name was', 'names were')) + ' not saved';
 // Opens a window over the page. Phones from before 2022 can't do that by themselves, so there it is laid over the page by hand.
 export function popup(d) {
+  const title = d.querySelector('h2'); if (title) d.setAttribute('aria-label', title.textContent);
   if (d.showModal) return d.showModal();
   d.className = 'nomodal'; d.setAttribute('open', '');
   d.close = v => { if (v != null) d.returnValue = v; d.removeAttribute('open'); d.dispatchEvent(new Event('close')); };
@@ -35,7 +36,9 @@ export function picker(kind, values, label, onPick, onBad = () => {}) { // onBad
   let val = '', typed = '';
   const btns = values.map(v => h('button', { type: 'button', role: 'radio', tabIndex: -1, onclick: () => { set(v); onPick(v); } }, v));
   const el = h('div.pick.' + kind, { role: 'radiogroup', tabIndex: 0, onkeydown: key, onfocus: () => { typed = ''; } }); el.setAttribute('aria-label', label); el.append(...btns);
-  function set(v) { val = v; btns.forEach((b, i) => b.setAttribute('aria-checked', values[i] === v)); }
+  function set(v) { // the keyboard stays on the group, so the group has to say which one is chosen
+    val = v; el.removeAttribute('aria-activedescendant'); btns.forEach((b, i) => { b.id = `pk-${kind}-${values[i]}`; b.setAttribute('aria-checked', values[i] === v); if (values[i] === v) el.setAttribute('aria-activedescendant', b.id); });
+  }
   function key(e) {
     if (e.key.startsWith('Arrow')) { e.preventDefault(); const i = values.indexOf(val), n = values.length; set(values[(i + (/(Right|Down)/.test(e.key) ? 1 : -1) + n) % n]); return; }
     if (e.key === 'Enter') { e.preventDefault(); if (val) onPick(val); return; }

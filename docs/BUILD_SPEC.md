@@ -155,7 +155,7 @@ The same keys work on the Run page without full screen. Enter is the only key th
 
 Username and PIN. Wrong details give one message: "That username and PIN do not match." After signing in, an Admin lands on Run the raffle if there are names, otherwise on Names. An Encoder lands on Names.
 
-A phone stays signed in for 14 days, so closing the browser doesn't matter. Five wrong tries lock that username on that connection for 5 minutes.
+A phone stays signed in for 14 days, so closing the browser doesn't matter. Five wrong tries lock that username on that connection for 5 minutes. Sixty wrong tries in an hour, from anywhere, lock it for connections that have never signed in to it, so sign in every phone and laptop before the event. One connection can ask the site 1,200 times a minute, which a whole hall doesn't reach.
 
 **Forgot your sign-in?** Another Admin gives a new PIN on the Team page, so make two Admins. If no Admin can sign in, the owner opens the owner link again and chooses a new PIN. Nothing is erased.
 
@@ -178,7 +178,7 @@ Where forms are typed in. Type the name, the Purok, the Group, press Enter, next
 - How far each Purok and Group has got, and the warning about Puroks with too few names.
 - Wild Card and General draw, once the Grand Prize is finished.
 - Put a draw back, change to given, show the event name.
-- **One device runs the raffle.** The first Admin device to move the stage becomes the raffle device. Another Admin's device shows the raffle as it happens and has one button, **Run the raffle from here**, in case the first laptop fails.
+- **One device runs the raffle.** The first Admin device to move the stage becomes the raffle device. Another Admin's device shows the raffle as it happens and has one button, **Run the raffle from here**, in case the first laptop fails. A prize the first laptop gave without internet still counts as given when it is back. Only one laptop should press the raffle buttons: two Admins pressing Start at the same moment both get saved.
 
 ### 6.6 Winners, Prizes, Team, Setup
 

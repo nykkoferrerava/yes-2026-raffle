@@ -168,9 +168,10 @@ function draws(d, S, k, v, m, c) {
   if (v === null) { if (!was) return; if (!mine) throw new No(409, DESK); return put(d, k, null); }
   const x = was || v; // who was drawn, and for what, never changes afterwards
   if (!goodId(x?.person) || !CATS.includes(x.cat) || !['called', 'given', 'missed'].includes(v?.status)) throw new No(400, 'That draw can\'t be read.');
-  // A draw the hall has seen is always kept, even if the raffle has moved to another device since. Only changing one needs the raffle device.
-  if (was && !mine) return; if (!was && d.recs[k]) return;
-  put(d, k, { id: did, person: x.person, cat: x.cat, key: text(x.key).slice(0, 8), at: was ? was.at : c.time(v.at), by: was ? was.by : m.name, status: v.status, ...(v.done ? { done: c.time(v.done) } : {}), ...(typeof v.back === 'boolean' ? { back: v.back } : {}) });
+  // A draw the hall has seen is always kept, even if the raffle has moved to another device since. Only changing one needs the raffle device,
+  // except how it ended: the device that drew it (dev) may still say so, as long as nobody else has.
+  if (was && !mine && !(was.dev === c.device && was.status === 'called')) return; if (!was && d.recs[k]) return;
+  put(d, k, { id: did, person: x.person, cat: x.cat, key: text(x.key).slice(0, 8), at: was ? was.at : c.time(v.at), by: was ? was.by : m.name, dev: was ? was.dev : c.device, status: v.status, ...(v.done ? { done: c.time(v.done) } : {}), ...(typeof v.back === 'boolean' ? { back: v.back } : {}) });
 }
 const claim = (d, m, c) => put(d, 'desk', { device: c.device, by: m.name, at: Date.now() });
 function live(d, S, v, m, c) {
@@ -216,6 +217,7 @@ function batch(d, b, m, c) {
 
 async function sync({ body, token }, db) {
   const list = Array.isArray(body.batches) ? body.batches.slice(0, 100) : [], device = goodId(body.device) ? body.device : 'unknown';
+  if (!/^[0-9a-f]{64}$/.test(text(token))) throw new No(401, 'Sign in again.'); // not a sign-in at all: said without reading the database
   if (!list.length) { const d = (await db.read()).doc || empty(); return changes(d, who(d, token), body); }
   return tx(db, d => {
     const m = who(d, token), done = [], refused = [], now = Date.now(), shift = when(body.now) ? now - when(body.now) : 0, c = { device, shift, time: t => (when(t) ? Math.max(now - 14 * DAY, Math.min(now, when(t) + shift)) : now) }, rev = d.rev;
@@ -233,6 +235,7 @@ async function team({ body, token }, db) {
   const give = await tx(db, d => {
     const m = who(d, token); admin(m); const t = val(d, 'team/' + user);
     if (act === 'add') {
+      if (t && val(d, 'pin/' + user)?.hash === hash) return { save: false, give: changes(d, m, body) }; // this very request, saved a moment ago: only the database's answer was lost
       if (t) throw new No(409, TAKEN); if (!name || !['Admin', 'Encoder'].includes(body.role)) throw new No(400, 'Type their name.');
       put(d, 'team/' + user, { user, name, role: body.role, at: Date.now() }); put(d, 'pin/' + user, { salt, hash }); note(d, id(8), Date.now(), m.name, `Added ${name} as ${body.role}`);
     } else if (!t) throw new No(409, 'This person was already removed.');

@@ -15,7 +15,7 @@ const WAITS = [2000, 4000, 8000, 15000], IDLE = 5 * 60000;
 /* ---- storage that keeps working, for this page only, when the browser refuses ---- */
 const spare = new Map(); let broken = false;
 function read(k) { if (spare.has(k)) return spare.get(k); try { return localStorage.getItem(k); } catch { return null; } }
-function write(k, v) { try { localStorage.setItem(k, v); spare.delete(k); broken = false; } catch { spare.set(k, v); broken = true; } }
+function write(k, v) { try { localStorage.setItem(k, v); spare.delete(k); broken = spare.size > 0; } catch { spare.set(k, v); broken = true; } }
 function drop(k) { spare.delete(k); try { localStorage.removeItem(k); } catch {} }
 function keys(start) {
   const out = new Set([...spare.keys()].filter(k => k.startsWith(start)));
@@ -39,13 +39,16 @@ const DEVICE = read(DEV) || uid(); write(DEV, DEVICE);
 /* ---- what pages see ---- */
 let S = fresh(), sent = new Set(), waiting = 0, refusals = [], off = false, fails = 0, shown = '', ended = false; // ended: signed out by the server, not by the person
 const subs = new Set();
+// Only the prize numbers that changed are sent, the same as the settings, so two Admins can each change one.
+const numbers = (was, v) => was.map(p => (p.count ? { ...p, count: { ...p.count, ...v.find(x => x.id === p.id)?.count } } : p));
+const changed = (was, now) => Object.fromEntries(Object.entries(now).filter(([k, x]) => was[k] !== x));
 function build() {
   if (!auth) { sent = new Set(); waiting = 0; refusals = []; return fresh(); }
   const recs = { ...data(auth.user).recs }, q = queue(auth.user);
   sent = new Set(); waiting = q.length; refusals = lost(auth.user);
   for (const b of q) {
     for (const [k, v] of b.ops) {
-      if (v === null) delete recs[k]; else recs[k] = k === 'event' ? { ...fresh().event, ...recs.event, ...v } : v;
+      if (v === null) delete recs[k]; else recs[k] = k === 'event' ? { ...fresh().event, ...recs.event, ...v } : k === 'prizes' ? numbers(recs.prizes || fresh().prizes, v) : v;
       if (k.startsWith('people/')) sent.add(k.slice(7));
     }
     if (b.note) recs['log/' + b.id] = { at: b.at, who: b.who, what: b.note };
@@ -93,8 +96,8 @@ export function change(fn, note) {
     const after = strings(S), ops = [];
     for (const [k, v] of after) {
       if (before.get(k) === v) continue;
-      const now = JSON.parse(v), was = k === 'event' && JSON.parse(before.get(k)); // only the settings that changed, so an old copy can't undo another Admin's
-      ops.push([k, was ? Object.fromEntries(Object.entries(now).filter(([f, x]) => was[f] !== x)) : now]);
+      const now = JSON.parse(v), was = (k === 'event' || k === 'prizes') && JSON.parse(before.get(k)); // only what changed, so an old copy can't undo another Admin's
+      ops.push([k, k === 'event' ? changed(was, now) : k === 'prizes' ? now.filter(p => p.count).map(p => ({ id: p.id, count: changed(was.find(x => x.id === p.id)?.count || {}, p.count) })) : now]);
     }
     for (const k of before.keys()) if (!after.has(k)) ops.push([k, null]);
     // the first Admin device to move the stage becomes the raffle device
@@ -153,6 +156,7 @@ function apply(a, r, asked, since, mid) {
       const mine = asked.filter(b => done.has(b.id)).flatMap(b => b.ops).filter(([k]) => k === 'live').pop()?.[1] ?? D.recs.live;
       if (mine) recs.live = mine;
     }
+    if (Object.keys(r.recs).length) news = Date.now();
     if (D.check || r.epoch !== D.epoch || r.rev !== D.rev || Object.keys(r.recs).length) write(dataKey(a.user), JSON.stringify({ epoch: r.epoch, rev: r.rev, recs }));
     known = recs;
     if (r.me && (r.me.name !== auth.name || r.me.role !== auth.role)) { auth = { ...auth, name: r.me.name, role: r.me.role }; keepTab(); write(AUTH, JSON.stringify(auth)); }
@@ -164,6 +168,7 @@ function apply(a, r, asked, since, mid) {
       const id = k.slice(7), has = known[k];
       if (done.has(b.id)) drop(lostKey(a.user) + id);
       else if (v && !v.practice && !(has && has.name === v.name && has.purok === v.purok && has.group === v.group)) lose(a.user, id, v, refused.get(b.id), has);
+      else if (v === null && has && !has.practice) lose(a.user, id, has, refused.get(b.id), has); // a removal that was not taken: they are still in the raffle
     }
     if (b.key) drop(b.key); // last: if the page closes before this line, it is only sent again, and the server counts it once
   }
@@ -190,9 +195,10 @@ function outgoing(user) {
 }
 const sync = (a, asked) => exchange(a, 'sync', { now: Date.now(), device: DEVICE, batches: asked.map(({ id, at, ops, note }) => ({ id, at, ops, note })) }, asked);
 
-let running = false, again = false, timer = 0, touched = Date.now(), force = true;
+let running = false, again = false, timer = 0, touched = Date.now(), news = touched, force = true; // news: when something last changed on the site
 const hidden = () => document.visibilityState === 'hidden';
-const following = () => /^#(run|screen)/.test(location.hash) && !here();
+const FORGOTTEN = 3 * 3600e3; // a laptop left open on the raffle for days must not use up the month
+const following = () => /^#(run|screen)/.test(location.hash) && !here() && Date.now() - Math.max(news, touched) < FORGOTTEN;
 const pace = () => (off ? WAITS[Math.min(fails, WAITS.length) - 1] : following() ? 1000 : Date.now() - touched > IDLE ? 15000 : isAdmin() ? 3000 : 4000);
 function schedule() {
   clearTimeout(timer); if (!auth || running || (hidden() && !waiting)) return; // a hidden page with nothing to send stays quiet

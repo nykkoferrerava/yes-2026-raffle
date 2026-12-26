@@ -1,11 +1,12 @@
 // Saves in this browser only. This is what the practice copy uses: nothing here is shared with another device.
 import { uid, TAB, fresh, hashPin, NOMATCH, TAKEN } from './base.js';
+import { upToDate } from './rules.js';
 export { uid, TAB, fresh, hashPin };
 const KEY = 'yes2026:v2';
 let S, blocked = false, unsaved = false; // blocked: this browser never lets us save. unsaved: the last save failed, the next change tries again
 const subs = new Set();
 const bc = typeof BroadcastChannel === 'function' ? new BroadcastChannel(KEY) : null;
-const parse = t => { try { const s = JSON.parse(t); return s?.event && Array.isArray(s.people) ? s : null; } catch { return null; } };
+const parse = t => { try { const s = JSON.parse(t); return s?.event && Array.isArray(s.people) ? upToDate(s) : null; } catch { return null; } };
 function read() {
   let t; try { t = localStorage.getItem(KEY); } catch { blocked = true; return null; }
   if (!t) return null; const s = parse(t) || parse(localStorage.getItem(KEY + ':copy')); if (s) return s;

@@ -79,7 +79,7 @@ export const unsent = id => sent.has(id);
 // For the sign-in page: whether the person was signed out, and whose names are still waiting here (from the last day only).
 export const atDoor = () => {
   const held = new Map();
-  for (const k of keys(P + ':')) { const u = /^yes2026:net:([^:]+):q:/.exec(k)?.[1], b = u && parse(read(k)); if (!b?.ops || Date.now() - b.at > 864e5) continue; const n = b.ops.filter(([k, v]) => k.startsWith('people/') && v && !v.practice).length; if (n) held.set(u, { who: b.who, n: (held.get(u)?.n || 0) + n }); }
+  for (const k of keys(P + ':')) { const u = /^yes2026:net:([^:]+):q:/.exec(k)?.[1], b = u && parse(read(k)); if (!b?.ops || Date.now() - b.at > 864e5) continue; const n = b.ops.filter(([k, v]) => k.startsWith('people/') && v).length; if (n) held.set(u, { who: b.who, n: (held.get(u)?.n || 0) + n }); }
   return { ended, held: [...held.values()] };
 };
 export const forget = id => { if (auth) { drop(lostKey(auth.user) + id); refresh(); } };
@@ -177,8 +177,8 @@ function apply(a, r, asked, since) {
       if (!k.startsWith('people/')) continue;
       const id = k.slice(7), has = known[k];
       if (done.has(b.id)) drop(lostKey(a.user) + id);
-      else if (v && !v.practice && !(has && has.name === v.name && has.purok === v.purok && has.group === v.group)) lose(a.user, id, v, refused.get(b.id), has);
-      else if (v === null && has && !has.practice) lose(a.user, id, has, refused.get(b.id), has); // a removal that was not taken: they are still in the raffle
+      else if (v && !(has && has.name === v.name && has.purok === v.purok && has.group === v.group)) lose(a.user, id, v, refused.get(b.id), has);
+      else if (v === null && has) lose(a.user, id, has, refused.get(b.id), has); // a removal that was not taken: they are still in the raffle
     }
     if (b.key) drop(b.key); // last: if the page closes before this line, it is only sent again, and the server counts it once
   }
@@ -196,7 +196,7 @@ function outgoing(user) {
   const { epoch, check } = data(user), out = []; let size = 0;
   if (check) return out; // just signed in: nothing goes until this device has heard whether the list was started again
   for (const b of queue(user)) {
-    if (b.ep && epoch && b.ep !== epoch) { for (const [k, v] of b.ops) if (k.startsWith('people/') && v && !v.practice) lose(user, k.slice(7), v, WIPED); drop(b.key); continue; }
+    if (b.ep && epoch && b.ep !== epoch) { for (const [k, v] of b.ops) if (k.startsWith('people/') && v) lose(user, k.slice(7), v, WIPED); drop(b.key); continue; }
     size += JSON.stringify(b.ops).length;
     if (out.length === 100 || (out.length && size > 500000)) break;
     out.push(b);

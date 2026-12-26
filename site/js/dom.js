@@ -6,7 +6,7 @@ export function h(tag, props = {}, ...kids) {
   if (t === 'input' && ['text', 'search'].includes(e.type)) { e.setAttribute('autocorrect', 'off'); e.setAttribute('spellcheck', 'false'); }
   e.append(...kids.flat(9).filter(x => x != null && x !== false)); return e;
 }
-let tt; export function toast(text) { document.querySelector('.toast')?.remove(); const t = h('div.toast', { role: 'status' }, text); (document.fullscreenElement || document.body).append(t); clearTimeout(tt); tt = setTimeout(() => t.remove(), 3200); }
+let tt; export function toast(text) { document.querySelector('.toast')?.remove(); const t = h('div.toast', { role: 'status' }, text); (document.fullscreenElement || document.body).append(t); clearTimeout(tt); tt = setTimeout(() => t.remove(), Math.max(3200, text.length * 70)); }
 export const time = ms => new Date(ms).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
 export const plural = (n, one, many = one + 's') => n.toLocaleString('en') + ' ' + (n === 1 ? one : many);
 export const notSaved = lost => (lost.every(l => l.old) ? plural(lost.length, 'change was', 'changes were') : plural(lost.length, 'name was', 'names were')) + ' not saved';

@@ -116,12 +116,6 @@ test('a missed place filled by someone else cannot be changed to given', async (
   const w = await begin({ P1: 5 }), g = w.game; await armed(w); g.miss(); const m = w.S().draws[0].id;
   for (let i = 0; i < 2; i++) { g.next(); await armed0(w); g.present(); } assert.equal(g.markGiven(m), 'This prize was already given to someone else.');
 });
-test('practice names go in once and come out with their draws, but not during a draw', async () => {
-  const w = await begin({ P1: 2 }), g = w.game; assert.equal(g.addPractice(), ''); assert.equal(g.practiceCount(), 130); assert.equal(g.addPractice(), 'The practice names are already in.');
-  assert.equal(new Set(w.S().people.map(p => w.R.sameKey(p.name))).size, 132);
-  g.step(); g.step(); assert.equal(g.removePractice(), 'Finish the draw on screen first.'); assert.equal(g.addPractice(), 'Finish the draw on screen first.'); await tick(SPIN + 1200);
-  assert.equal(g.removePractice(), 'Finish the draw on screen first.'); g.present(); assert.equal(g.removePractice(), ''); assert.equal(g.practiceCount(), 0); assert.equal(w.S().people.length, 2); assert.equal(w.S().live.phase, 'standby'); assert.ok(w.S().draws.every(d => w.R.personById(w.S(), d.person)));
-});
 test('Next at the end of each round goes back to the event name, then offers the next round', async () => {
   const w = await begin(all(9)), g = w.game;
   for (const [i, cat] of ['minor', 'major', 'grand'].entries()) {
@@ -153,4 +147,9 @@ test('storage full: the raffle screen in a second window keeps up, and nothing i
   await tick(1300); b.game.present(); assert.equal(a.S().live.phase, 'given'); assert.equal(a.S().draws.length, 1);
   const late = await win(); late.store.change(s => { s.event.vol = 5; }); assert.equal(a.S().draws.length, 1, 'a window with an old copy does not overwrite the newer one');
   env.full = false; a.game.next(); assert.equal(JSON.parse(saved.get(KEY)).draws[0].status, 'given'); for (const w of [a, b]) { assert.ok(!w.store.isTemporary()); assert.equal(w.S().live.phase, 'ready'); }
+});
+test('a practice copy saved when the Grand Prize went by Group opens with one for each Purok, and its winners keep their places', async () => {
+  const w = await begin({ P1: 5, P2: 5 }), s = JSON.parse(saved.get(KEY)), p = s.people.find(p => p.purok === 'P2'); s.prizes = s.prizes.map(x => (x.id === 'grand' ? { ...x, by: 'group', count: { BUK: 4, KAD: 3, BIN: 3, PNK: 3 } } : x)); s.prizes[0].count.P1 = 3;
+  s.draws = [{ id: 'd1', person: p.id, cat: 'grand', key: p.group, at: 1, status: 'given' }]; saved.set(KEY, JSON.stringify(s)); w.close(); const b = await win(), S = b.S();
+  assert.deepEqual(Object.keys(b.R.prize(S, 'grand').count), b.R.PUROKS); assert.equal(b.R.prize(S, 'grand').by, 'purok'); assert.equal(b.R.progress(S, 'grand').total, 13); assert.equal(b.R.openSlots(S, 'grand', 'P2'), 0); assert.equal(b.R.openSlots(S, 'grand', 'P1'), 1); assert.equal(b.R.progress(S, 'grand').left, 12); assert.equal(S.prizes[0].count.P1, 3);
 });

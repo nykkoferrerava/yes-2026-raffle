@@ -68,3 +68,24 @@ test('known and unavoidable: every Purok wins 2, so a small Purok gives each per
   assert.ok(Math.abs(small / N - 2 / 10) < .035, 'small ' + small / N); assert.ok(Math.abs(big / N - 2 / 40) < .02, 'big ' + big / N);
   even([smallFirst, N - smallFirst], 'who goes first follows the number of names', [N * .2, N * .8]);
 });
+
+/* ---- the Grand Prize goes by Purok, like Minor and Major ---- */
+test('Grand Prize: one for each Purok, 13 in all, and the numbers can be changed like the others', () => {
+  const g = R.defaultPrizes().find(p => p.id === 'grand'); assert.equal(g.by, 'purok'); assert.deepEqual(g.count, Object.fromEntries(R.PUROKS.map(k => [k, 1])));
+  assert.deepEqual(R.defaultPrizes().filter(p => p.by === 'purok').map(p => p.id), ['minor', 'major', 'grand']); assert.ok(!R.defaultPrizes().some(p => p.by === 'group'), 'no prize goes by Group');
+});
+test('numbers saved under the old rule: Minor and Major are kept, the Grand Prize by Group becomes one for each Purok', () => {
+  const old = R.defaultPrizes(); old[0].count.P3 = 5; old[1].count.P13 = 0; old[2] = { id: 'grand', label: 'Grand Prize', by: 'group', count: { BUK: 4, KAD: 3, BIN: 3, PNK: 3 } };
+  const now = R.prizesFrom(old), by = id => now.find(p => p.id === id); assert.equal(by('minor').count.P3, 5); assert.equal(by('major').count.P13, 0); assert.deepEqual(by('grand'), R.defaultPrizes()[2]);
+  const mine = R.defaultPrizes(); mine[2].count.P7 = 4; assert.deepEqual(R.prizesFrom(mine), mine, 'numbers changed under the new rule stay');
+  for (const odd of [null, undefined, 'x', [], [null], [{ id: 'grand' }], [{ id: 'grand', count: { P1: -1, P2: 1.5, P3: '9', P4: null, X: 7 } }]]) assert.deepEqual(R.prizesFrom(odd), R.defaultPrizes(), JSON.stringify(odd));
+});
+test('a Purok with too few names for Minor, Major and Grand together is named before the raffle', () => {
+  const S = { prizes: R.defaultPrizes(), draws: [], people: R.PUROKS.flatMap(k => Array.from({ length: k === 'P4' ? 4 : 5 }, (_, i) => ({ id: k + i, name: k + i, purok: k, group: 'BUK' }))) };
+  assert.deepEqual(R.short(S), [{ purok: 'P4', have: 4, need: 5 }]); assert.deepEqual(R.shortText(S), ['P4 has 4 names and needs 5 to win every Minor, Major and Grand Prize.']);
+  R.prize(S, 'grand').count.P4 = 0; assert.deepEqual(R.shortText(S), []); R.prize(S, 'grand').count.P1 = 3; assert.deepEqual(R.short(S), [{ purok: 'P1', have: 5, need: 7 }]);
+});
+test('the warning counts the names typed in, the same number the Names page shows, also after somebody missed', () => {
+  const S = { prizes: R.defaultPrizes(), people: Array.from({ length: 6 }, (_, i) => ({ id: 'a' + i, name: 'N' + i, purok: 'P1', group: 'BUK' })), draws: [0, 1, 2].map(i => ({ id: 'd' + i, person: 'a' + i, cat: 'minor', key: 'P1', status: i ? 'missed' : 'given' })) };
+  assert.ok(!R.short(S).some(x => x.purok === 'P1')); S.people.length = 4; assert.deepEqual(R.short(S).find(x => x.purok === 'P1'), { purok: 'P1', have: 4, need: 5 });
+});

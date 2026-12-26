@@ -1,7 +1,7 @@
 // The server's rules, asked the way a changed page would ask them: raw requests, anything in them.
 import test from 'node:test'; import assert from 'node:assert/strict'; import { randomBytes } from 'node:crypto';
 import { handle } from '../server/core.mjs'; import { memory, OWNER } from '../server/local.mjs';
-import { fresh } from '../site/js/base.js';
+import { fresh } from '../site/js/base.js'; import { assemble } from '../site/js/records.js'; import * as R from '../site/js/rules.js'; const { defaultPrizes } = R;
 
 const hex = () => randomBytes(8).toString('hex');
 async function site(opts) {
@@ -111,11 +111,15 @@ test('prize numbers left out of a change keep what they were, not what a new sit
   assert.equal(await one(s, s.boss, [['prizes', [other]]]), '');
   assert.equal((await all(s, s.boss)).prizes.find(p => p.id === 'minor').count[key], 5);
 });
+test('a page from before the change can still offer its 130 practice names: none of them gets in', async () => {
+  const s = await site(), real = person('Juan Cruz'), old = person('Made Up', { practice: true, by: 'Practice', u: '' }); assert.equal(await one(s, s.boss, [old, real]), ''); const recs = await all(s, s.boss);
+  assert.deepEqual(kinds(recs, 'people').map(([, p]) => p.name), ['Juan Cruz']);
+});
 test('forged who-and-when fields are ignored', async () => {
-  const s = await site(), e = await s.member('ann'), p = person('Juan Cruz', { by: 'Boss', u: 'boss', at: Date.now() + 1e9, practice: true, extra: 1 });
+  const s = await site(), e = await s.member('ann'), p = person('Juan Cruz', { by: 'Boss', u: 'boss', at: Date.now() + 1e9, extra: 1 });
   assert.equal(await one(s, e, [p]), '');
   const x = (await all(s, s.boss))[p[0]];
-  assert.equal(x.by, 'ANN'); assert.equal(x.u, 'ann'); assert.ok(x.at <= Date.now()); assert.ok(!('practice' in x)); assert.ok(!('extra' in x));
+  assert.equal(x.by, 'ANN'); assert.equal(x.u, 'ann'); assert.ok(x.at <= Date.now()); assert.ok(!('extra' in x));
   assert.equal(await one(s, e, [[p[0], { ...p[1], name: 'Juan D Cruz' }]]), '', 'can still fix their own');
   const old = person('Old One', { at: 1 }); await one(s, e, [old]); assert.ok((await all(s, e))[old[0]].at > Date.now() - 15 * 86400e3);
 });
@@ -242,6 +246,37 @@ test('a press for the presenting device: only from Admins, only while one presen
   const seen = await all(s, e); for (const k of ['desk', 'ask', 'reply', 'watch', 'live']) assert.equal(seen[k], undefined, k);
   for (let i = 0; i < 30; i++) await one(s, s.boss, [press({ id: 'press000000001' + String(i).padStart(2, '0') })], { device: DEV2 }); assert.ok((await all(s, s.boss)).ask.length <= 10, 'the list stays short');
   await one(s, s.boss, [['desk', { show: '' }]], { device: DEV2 }); assert.ok((await all(s, s.boss)).desk.show, 'another device cannot end it'); await one(s, s.boss, [['desk', { show: '' }]], { device: DEV }); assert.equal((await all(s, s.boss)).desk.show, undefined); assert.equal((await all(s, s.boss)).desk.device, DEV);
+});
+/* ---- the Grand Prize goes by Purok ---- */
+const count = async (s, who, cat) => { const S = assemble(await all(s, who)); return S.prizes.find(p => p.id === cat).count; };
+test('numbers saved when the Grand Prize went by Group: one for each Purok now, and every number can be changed', async () => {
+  const s = await site(), old = defaultPrizes().map(p => (p.id === 'grand' ? { ...p, by: 'group', count: { BUK: 4, KAD: 3, BIN: 3, PNK: 3 } } : p)); old[0].count.P2 = 7;
+  assert.equal(await one(s, s.boss, [['prizes', []]]), ''); const { doc, etag } = await s.db.read(); doc.recs.prizes.v = old; assert.ok(await s.db.write(doc, etag)); /* as it was saved before the change */ assert.deepEqual(await count(s, s.boss, 'grand'), defaultPrizes()[2].count); assert.equal((await count(s, s.boss, 'minor')).P2, 7);
+  assert.equal(await one(s, s.boss, [['prizes', [{ id: 'grand', count: { P7: 4 } }]]]), ''); const g = await count(s, s.boss, 'grand'); assert.equal(g.P7, 4); assert.equal(g.P6, 1); assert.equal(Object.keys(g).length, 13); assert.equal((await count(s, s.boss, 'minor')).P2, 7);
+  assert.equal(s.db.look().recs.prizes.v.find(p => p.id === 'grand').by, 'purok');
+});
+test('a prize number stays between the winners already drawn and the most, whoever sends it', async () => {
+  const s = await site(), a = person('Ana One'), b = person('Ben Two'); await one(s, s.boss, [a, b]); await one(s, s.boss, [draw(a, 'given'), draw(b, 'given')]);
+  for (const [n, want] of [[0, 2], [1, 2], [3, 3], [50, 50], [51, 50], [-1, 50], [2.5, 50], ['4', 50], [null, 50]]) { await one(s, s.boss, [['prizes', [{ id: 'minor', count: { P1: n } }]]]); assert.equal((await count(s, s.boss, 'minor')).P1, want, `sent ${n}`); }
+});
+test('one device lowers a number while another draws: the winner stays and the number counts them', async () => {
+  const s = await site(), a = person('Ana One'); await one(s, s.boss, [a]); await one(s, s.boss, [['prizes', [{ id: 'minor', count: { P1: 0 } }]]]); const d = draw(a, 'given');
+  assert.equal(await one(s, s.boss, [d]), ''); assert.equal((await count(s, s.boss, 'minor')).P1, 1); await one(s, s.boss, [[d[0], null]]); assert.equal((await count(s, s.boss, 'minor')).P1, 0, 'put back: the number the Admin chose');
+});
+test('a page from before the change is told that the Grand Prize goes by Purok, as soon as anything is saved', async () => {
+  for (const old of [undefined, defaultPrizes().map(p => (p.id === 'grand' ? { ...p, by: 'group', count: { BUK: 4, KAD: 3, BIN: 3, PNK: 3 } } : p))]) {
+    const s = await site(), e = await s.member('ann'); if (old) { await one(s, s.boss, [['prizes', []]]); const { doc, etag } = await s.db.read(); doc.recs.prizes.v = old; await s.db.write(doc, etag); }
+    await one(s, e, [person('Ana One')]); const got = (await all(s, s.boss)).prizes.find(p => p.id === 'grand'); assert.equal(got.by, 'purok'); assert.deepEqual(got.count, defaultPrizes()[2].count); assert.equal((await all(s, e)).prizes, undefined);
+    const rev = s.db.look().recs.prizes.r; await one(s, e, [person('Ben Two')]); assert.equal(s.db.look().recs.prizes.r, rev, 'only once');
+  }
+});
+test('Grand winners saved by Group fill their Purok\'s place', async () => {
+  const s = await site(), a = person('Ana One', { purok: 'P5' }), b = person('Ben Two', { purok: 'P5' }); await one(s, s.boss, [a, b]); await one(s, s.boss, [draw(a, 'given', 'dddddddd22222222', { cat: 'grand' })]); const { doc, etag } = await s.db.read(); doc.recs['draws/dddddddd22222222'].v.key = 'BUK'; await s.db.write(doc, etag);
+  const S = assemble(await all(s, s.boss)); assert.equal(S.draws[0].key, 'P5'); assert.equal(R.openSlots(S, 'grand', 'P5'), 0); assert.ok(!R.pool(S, 'grand').some(p => p.purok === 'P5'));
+});
+test('a page from before the change still names the Purok: the server decides whose place a winner takes', async () => {
+  const s = await site(), a = person('Ana One', { purok: 'P9' }); await one(s, s.boss, [a]); assert.equal(await one(s, s.boss, [draw(a, 'called', 'dddddddd11111111', { cat: 'grand', key: 'BUK' })]), '');
+  assert.equal((await all(s, s.boss))['draws/dddddddd11111111'].key, 'P9'); assert.equal(await one(s, s.boss, [draw(a, 'given', 'dddddddd11111111', { cat: 'grand', key: 'BUK' })]), ''); assert.equal((await all(s, s.boss))['draws/dddddddd11111111'].key, 'P9');
 });
 
 /* ---- replies ---- */

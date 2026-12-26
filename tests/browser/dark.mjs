@@ -1,4 +1,5 @@
 // Shown inside an app that is in dark mode, which forces its dark setting on this page: every page and every question must stay readable.
+import { addNames } from '../names.mjs';
 import { open, ok, done, out, S, makeAdmin, signOut, waitPhase, waitTimer } from './lib.mjs';
 const x = await open({ w: 1280, h: 820 }), p = await x.page(); await p.emulateMedia({ colorScheme: 'dark' });
 await p.addInitScript(() => { const go = () => { const s = document.createElement('style'); s.textContent = 'html{color-scheme:dark!important}'; document.documentElement.append(s); }; document.documentElement ? go() : addEventListener('DOMContentLoaded', go); });
@@ -18,7 +19,7 @@ const see = async (what, scope = 'body') => { const f = await faint(scope); ok(!
 const question = async (what, press) => { await press(); await p.waitForSelector('dialog[open]'); await p.waitForTimeout(120); await see(what, 'dialog[open]'); await p.screenshot({ path: `${out}dark-${what.replace(/ /g, '-')}.png` }); await p.locator('dialog[open] button', { hasText: 'Cancel' }).click(); await p.waitForTimeout(120); };
 const button = name => () => p.getByRole('button', { name, exact: true }).first().click();
 await p.goto(x.url); await p.waitForSelector('#st-n'); await see('first Admin'); await makeAdmin(p); await p.waitForSelector('#nm'); await see('Names, empty');
-await p.click('text=Add practice names'); await p.waitForTimeout(300); await see('Names'); await question('remove practice names', button('Remove practice names'));
+await addNames(p); await p.waitForTimeout(300); await see('Names');
 for (const k of ['team', 'prizes', 'winners', 'setup', 'run']) { await p.evaluate(k => { location.hash = k; }, k); await p.waitForSelector('.p-' + k); await p.waitForTimeout(400); await see(k); if (k === 'setup') { await question('clear the draws', button('Clear the draws, keep the names')); await question('start again', button('Start again with nothing')); } }
 await p.locator('.run .big .main').click(); await waitPhase(p, 'ready'); await p.waitForTimeout(500); await p.locator('.run .big .main').click(); await waitTimer(p); await p.waitForTimeout(600); await see('run, a name called'); await p.keyboard.press('Enter'); await waitPhase(p, 'given');
 await question('put back', button('Put this draw back')); await p.evaluate(() => { location.hash = 'winners'; }); await p.waitForSelector('.p-winners'); await p.waitForTimeout(300); await see('winners, one given');

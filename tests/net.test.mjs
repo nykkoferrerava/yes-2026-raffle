@@ -2,7 +2,7 @@
 // Each tab's timers run 20 times faster, so the waits between tries take milliseconds. sound.js only notes what it was asked.
 import test, { afterEach } from 'node:test'; import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { pathToFileURL, fileURLToPath } from 'node:url';
-import { handle } from '../server/core.mjs'; import { memory, OWNER } from '../server/local.mjs';
+import { madeUp } from './names.mjs'; import * as R from '../site/js/rules.js'; import { handle } from '../server/core.mjs'; import { memory, OWNER } from '../server/local.mjs';
 
 const js = path.join(path.dirname(fileURLToPath(import.meta.url)), '../site/js');
 const dirs = []; process.on('exit', () => dirs.forEach(d => fs.rmSync(d, { recursive: true, force: true })));
@@ -51,7 +51,7 @@ async function tab(sv, b = browser(), { hash = '', skew = 0, session = new Map()
   };
   const n = __tabs.push(t.env) - 1, d = fs.mkdtempSync(path.join(os.tmpdir(), 'yesnet-')); dirs.push(d);
   const head = `const { ${Object.keys(t.env).filter(k => k !== 'sound').join(', ')} } = globalThis.__tabs[${n}]; const BroadcastChannel = undefined;\n`;
-  for (const f of ['rules', 'spin', 'base', 'records', 'sample', 'net', 'game']) fs.writeFileSync(path.join(d, f + '.js'), (['net', 'game'].includes(f) ? head : '') + fs.readFileSync(path.join(js, f + '.js'), 'utf8'));
+  for (const f of ['rules', 'spin', 'base', 'records', 'net', 'game']) fs.writeFileSync(path.join(d, f + '.js'), (['net', 'game'].includes(f) ? head : '') + fs.readFileSync(path.join(js, f + '.js'), 'utf8'));
   fs.writeFileSync(path.join(d, 'store.js'), "export * from './net.js';");
   fs.writeFileSync(path.join(d, 'sound.js'), `const h = (...a) => globalThis.__tabs[${n}].sound.push(a);
 export const wake = () => {}, hush = () => h('hush'), spin = ms => h('spin', ms), chime = () => h('chime'), count = n => h('count', n), applause = () => h('applause');
@@ -261,7 +261,7 @@ test('taken away and taken back before the other device moved: the spin still fi
 });
 
 test('names keep their order once sent, so the wall does not reshuffle', async () => {
-  const { boss } = await site(); boss.game.addPractice(); const before = boss.S().people.map(p => p.name); assert.equal(before.length, 130);
+  const { boss } = await site(); boss.st.change(S => { S.people.push(...madeUp()); }, 'Test names'); const before = boss.S().people.map(p => p.name); assert.equal(before.length, 130);
   await until(() => !boss.st.net().waiting, 'sent'); assert.deepEqual(boss.S().people.map(p => p.name), before);
 });
 test('an answer with no news tells the pages nothing, so nothing is redrawn in the middle of a spin', async () => {
@@ -309,6 +309,13 @@ test('when the raffle laptop signs out, another Admin just carries on, with noth
   const { sv, boss, two } = await raffle(); await spinTo(boss); await sleep(750); boss.game.present(); await until(() => !boss.st.net().waiting && two.S().live.phase === 'given', 'given'); assert.equal(two.st.here(), false);
   await boss.st.signOut(); await until(() => two.st.here(), 'freed'); assert.ok(!two.game.action().take); assert.equal(two.game.next(), undefined); await until(() => sv.db.look().recs.desk.v, 'the other one runs it');
   await until(() => !two.st.net().waiting, 'sent'); assert.equal(two.st.here(), true); assert.equal(two.S().live.phase, 'ready'); assert.equal(onRecord(sv).length, 1); assert.equal(onRecord(sv)[0].status, 'given');
+});
+
+test('Grand Prize numbers: two Admins change different Puroks at once, both stay, and who can win follows on every device', async () => {
+  const { sv, boss, two } = await raffle(), grand = t => t.S().prizes.find(p => p.id === 'grand').count, can = t => R.pool(t.S(), 'grand').length; const all = can(boss); assert.equal(all, boss.S().people.length); assert.equal(Object.keys(grand(boss)).length, 13);
+  boss.st.change(S => { R.prize(S, 'grand').count.P1 = 0; }, 'Grand P1'); two.st.change(S => { R.prize(S, 'grand').count.P2 = 3; }, 'Grand P2'); const p1 = boss.S().people.filter(p => p.purok === 'P1').length; assert.ok(p1); assert.equal(can(boss), all - p1, 'at once on the device that changed it');
+  for (const t of [boss, two]) { await until(() => grand(t).P1 === 0 && grand(t).P2 === 3, 'both numbers'); assert.equal(can(t), all - p1); assert.equal(R.progress(t.S(), 'grand').total, 14); }
+  await until(() => !boss.st.net().waiting && !two.st.net().waiting, 'sent'); assert.equal(sv.db.look().recs.prizes.v.find(p => p.id === 'grand').count.P2, 3);
 });
 
 /* ---- a phone runs the raffle, a laptop shows it ---- */

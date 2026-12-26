@@ -1,5 +1,6 @@
 // Every Admin can run the draw from any device, and only the device that presents makes a sound. Nothing is played: each page only
 // notes what it would have played. The devices are on a slow line (150 ms more each way). Run: node tests/browser/presenter.mjs
+import { addNames } from '../names.mjs';
 import { chromium } from 'playwright'; import fs from 'fs'; import os from 'os'; import path from 'path'; import { start, OWNER } from '../../server/local.mjs'; import { build } from '../../server/build.mjs';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'yes-pres-')); process.on('exit', () => fs.rmSync(tmp, { recursive: true, force: true }));
 const dir = await build({ url: 'http://localhost', out: tmp }), PIN = '482913', errs = [], sites = [];
@@ -38,13 +39,13 @@ const big = '.run .big .main';
 const tap = async (p, words, sel = big) => { await sleep(900); await p.locator(sel, { hasText: words }).tap(); };
 const click = async (p, words, sel = big) => { await sleep(900); await p.locator(sel, { hasText: words }).click(); };
 
-// A raffle of its own: a server, and the phone that made the first Admin and put the practice names in.
+// A raffle of its own: a server, and the phone that made the first Admin and put the names in.
 async function raffle(members) {
   const site = await start({ dir, wait: 60 }); sites.push(site);
   const phone = await page(await context(true), site.url + '#owner-' + OWNER);
   await phone.fill('#st-n', 'Boss'); await phone.fill('#st-u', 'boss'); await phone.fill('#st-p', PIN); await phone.press('#st-p', 'Enter'); await phone.waitForSelector('#nm');
   for (const [name, user, role] of members) ok(await st(phone, `st.addMember(${JSON.stringify({ name, user, role, pin: PIN })})`) === '', `${name} is added to the team`);
-  await st(phone, 'game.addPractice()'); await until(phone, '!st.net().waiting');
+  await addNames(phone); await until(phone, '!st.net().waiting');
   await phone.evaluate(() => { location.hash = 'run'; }); await phone.waitForSelector(big);
   return { site, phone };
 }

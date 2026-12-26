@@ -2,7 +2,6 @@
 import * as store from './store.js';
 import * as game from './game.js';
 import * as sound from './sound.js';
-import { told } from './told.js';
 import { h, toast, plural, notSaved, ask, release, DEVICE } from './dom.js';
 const { get, me, isAdmin } = store, app = document.getElementById('app');
 
@@ -31,12 +30,6 @@ async function open(mine, loader, fn, into) {
     const msg = h('p.failed', { role: 'alert' }, 'This page did not load. Reload the page to try again.');
     if (into === app) app.replaceChildren(msg); else into.append(msg);
   }
-}
-
-async function removePractice() {
-  const n = game.practiceCount();
-  if (!await ask({ title: 'Remove practice names?', text: `The ${n} practice names and every draw made so far are removed, so everyone starts even. Typed names stay.`, yes: 'Remove', danger: true })) return;
-  await told(game.removePractice);
 }
 
 /* ---- online only: a quiet line at the bottom, there only when there is something to say ---- */
@@ -79,15 +72,14 @@ function teamShell(key) {
   const who = me(), links = PAGES.filter(p => !p[3] || isAdmin()), title = PAGES.find(p => p[0] === key)[1];
   const short = h('strong'), name = h('span');
   const unsaved = h('p.note.bad', { role: 'alert' }, 'This browser is not saving right now. Keep this page open and copy the lists you need. Names and winners are lost if it closes.');
-  const count = h('span'), practice = h('div.note.practice', {}, count, isAdmin() && h('button.btn.sm', { onclick: removePractice }, 'Remove practice names'));
   const nav = h('nav', { 'aria-label': 'Pages' }, links.map(([k, t]) => h('a', { href: '#' + k, 'aria-current': k === key && 'page' }, t)));
   const top = h('header.top' + (links.length === 1 ? '.solo' : ''), { onclick: release }, h('div', {}, short, nav, h('div.who', {}, name, h('button.btn.sm', { onclick: e => leave(e.currentTarget) }, 'Sign out'))));
-  const main = h('main.page.p-' + key, {}, unsaved, practice);
+  const main = h('main.page.p-' + key, {}, unsaved);
   app.replaceChildren(top, main);
   const update = () => {
-    const S = get(), n = game.practiceCount(S);
+    const S = get();
     short.textContent = S.event.short; name.textContent = `${me().name}, ${who.role}`; document.title = `${title}, ${S.event.short}`;
-    unsaved.hidden = !store.isTemporary(); practice.hidden = !n; count.textContent = `${n} practice names are in the list. Take them out before the event.`;
+    unsaved.hidden = !store.isTemporary();
   };
   update(); return { main, update };
 }

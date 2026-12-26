@@ -20,7 +20,7 @@ There is also a **practice copy** as a Claude artifact. It looks and works the s
 | Present | Admin | Puts the stage on the projector, full screen. |
 | Minor Prize | Admin | One name at a time until every Purok has 2 winners, 26 in all. |
 | Major Prize | Admin | Opens when Minor is finished. Again 2 for every Purok, 26 in all. |
-| Grand Prize | Admin | By Group: BUK 4, KAD 3, BIN 3, PNK 3. |
+| Grand Prize | Admin | One for each Purok, 13 in all. |
 | Last draws | Admin | Wild Card and General draw, if wanted. |
 | Claim | Winner | Comes forward before the timer ends. The Admin confirms. |
 | After | Admin | Copies the list of winners. |
@@ -35,7 +35,6 @@ There are two roles. The first Admin sign-in is made with the **owner link**, a 
 | Add names, and fix a name they typed | Yes | Yes |
 | Fix or remove any name | | Yes |
 | Close or reopen the list | | Yes |
-| Add or remove practice names | | Yes |
 | Run the raffle and confirm winners | | Yes |
 | Winners, Prizes, copy lists | | Yes |
 | Add and remove Encoders and Admins | | Yes |
@@ -67,14 +66,14 @@ The rounds run in a fixed order. The next one opens only when the one before it 
 |---|---|---|---|
 | 1 | Minor Prize | Each Purok wins exactly 2, 26 in all | Everyone in a Purok that doesn't have its 2 yet |
 | 2 | Major Prize | Each Purok wins exactly 2, 26 in all | The same, counted again for Major |
-| 3 | Grand Prize | BUK 4, KAD 3, BIN 3, PNK 3 | Everyone in a Group that still has a place |
+| 3 | Grand Prize | 1 for each Purok, 13 in all | Everyone in a Purok that doesn't have its Grand Prize yet |
 | After | Wild Card | 1 | People marked back |
 | After | General draw | No limit | Everyone still in the draw |
 
 - Nobody picks a Purok. One button draws from everyone who can still win in this round.
-- When a Purok has its 2, it leaves that round. When a Group has all its places, it leaves the Grand Prize.
+- When a Purok has all its places in a round, it leaves that round.
 - A winner is out of every later draw.
-- These are the starting numbers. The Prizes page can change them, but never below what is already drawn.
+- These are the starting numbers. The Prizes page can change each Purok's number, but never below what is already drawn. Raising one reopens that round. Nothing changes during a spin.
 
 ### 4.3 Drawing a name
 
@@ -89,7 +88,7 @@ One draw at a time. Nothing else can start while the wall is spinning or a timer
 
 ### 4.4 A missed name
 
-- A missed name doesn't count as one of the Purok's 2. The place stays with the same Purok and is drawn again. In the Grand Prize it stays with the same Group.
+- A missed name doesn't count as one of the Purok's winners. The place stays with the same Purok and is drawn again, in the Grand Prize too.
 - The person can't be drawn for Minor, Major, Grand or General again.
 - If they come back, an Admin marks them **back in the hall**. They then have one chance at the Wild Card.
 - If they miss the Wild Card call, they are out, and the Wild Card can be drawn again from the others.
@@ -103,9 +102,9 @@ One draw at a time. Nothing else can start while the wall is spinning or a timer
 
 ### 4.6 A Purok with too few names
 
-A Purok needs at least 4 names to win everything it is due: 2 Minor and 2 Major. The site warns the Admin which Puroks have fewer, so this is known before the raffle starts.
+A Purok needs at least 5 names to win everything it is due: 2 Minor, 2 Major and 1 Grand. The site warns the Admin which Puroks have fewer, counting Grand too, so this is known before the raffle starts.
 
-If a Purok runs out of names, its empty places can't be filled and are not given to another Purok. That round ends with fewer than 26 winners. A missed name can cause this too, so more than 4 names in each Purok is safer.
+If a Purok runs out of names, its empty places can't be filled and are not given to another Purok. That round ends with fewer than 26 winners. A missed name can cause this too, so more than 5 names in each Purok is safer.
 
 Close the list before the first draw. A name added late to a Purok that ran out of names would be the only one left to draw, so it would be sure to win.
 
@@ -119,7 +118,7 @@ Close the list before the first draw. A name added late to a Purok that ran out 
 - Every draw is recorded. So is every Put back and Change to given.
 - A missed prize goes back to the same Purok.
 
-One thing follows from the rule that every Purok wins the same number: **someone in a Purok with few names has a better chance than someone in a Purok with many.** With 5 names, 2 of them win a Minor Prize. With 40 names, also 2. The Grand Prize works the same way by Group.
+One thing follows from the rule that every Purok wins the same number: **someone in a Purok with few names has a better chance than someone in a Purok with many.** With 5 names, 2 of them win a Minor Prize. With 40 names, also 2. The Grand Prize works the same way.
 
 ## 6. Pages
 
@@ -175,7 +174,7 @@ Where forms are typed in. Type the name, the Purok, the Group, press Enter, next
 
 - A small view of what the hall sees, and the button for full screen.
 - One large button that is always the next step: go to the round, Start, Present, Next name, finish the round. **Not here** sits beside it while a timer runs.
-- How far each Purok and Group has got, and the warning about Puroks with too few names.
+- How far each Purok has got, and the warning about Puroks with too few names, counting Grand too.
 - Wild Card and General draw, once the Grand Prize is finished.
 - Put a draw back, change to given, show the event name.
 - **Every Admin can run the draw** from their own phone or laptop: Start, Present, Not here, Next name, Put back. Two Admins pressing at the same moment make one draw: the first press counts.
@@ -188,13 +187,9 @@ Where forms are typed in. Type the name, the Purok, the Group, press Enter, next
 ### 6.6 Winners, Prizes, Team, Setup
 
 - **Winners:** every draw with name, Purok, Group, prize, time and whether it was given or missed. Change to given, put back, mark as back in the hall, copy the list for a spreadsheet.
-- **Prizes:** how many winners each Purok and Group has, and how many places are given and open.
+- **Prizes:** for each prize, how many there are in all, how many are given, and how many names can win it now. Each Purok's number can be changed here.
 - **Team:** add an Admin or an Encoder with a username and PIN, give a new PIN, remove a person. Shows how many names each one has typed, and, under the list, the address and a code to scan that opens the website on a phone.
 - **Setup:** event name, claim time, sound effects, voice, volume with a test button and history. Clear the draws and keep the names, or start again with nothing, which keeps only the Admin who asked. Both need a typed word to confirm.
-
-### 6.7 Practice names
-
-For trying the raffle without real forms. **Add practice names** on the Names page adds 130 made-up names, 10 in each Purok. The button shows while some Purok is short of names. **Remove practice names**, at the top of the team pages, takes them all out, clears every draw made so far, and leaves typed names alone. **Take them out before the real raffle.**
 
 ## 7. Sound
 
@@ -215,8 +210,8 @@ Effects and voice can be turned off separately.
 
 | Saved | Contains |
 |---|---|
-| People | Name, Purok, Group, added by, time, whether practice |
-| Prizes | Winners for each Purok and Group |
+| People | Name, Purok, Group, added by, time |
+| Prizes | Number and winners for each prize and Purok |
 | Draws | Person, round, called, given or missed, back in the hall, time, by whom |
 | Team | Name, username, protected PIN, role |
 | Live | What the raffle screen is showing now |
@@ -270,11 +265,11 @@ Chrome's menu has **Add to Home screen**, which puts the raffle on the phone lik
 3. On an Android phone, scan the code on the Team page. Sign in as the Encoder. You should see Names, and no raffle pages.
 4. Type a few names, with their Purok and Group. They appear on the laptop in a few seconds. Type one of them again and see the warning.
 5. Put the phone in airplane mode and type two names. They say "Not sent yet". Turn the internet back on and watch them arrive on the laptop.
-6. On Names, press **Add practice names**, so every Purok has enough.
+6. Type a few names for each Purok. A Purok needs 5 to win everything, but the raffle also runs with fewer.
 7. Open Run the raffle and press **Present full screen**.
 8. Press Space to go to the Minor Prize, then Space again to Start. Wait 5 seconds. Press Enter to give the prize, then Space for the next one.
 9. On another name, press N or let the timer run out. Press Esc. Open Winners and mark that person back in the hall.
-10. Before the real day, press **Remove practice names**. That also clears every practice draw. Then remove any test names.
+10. Before the real day, open Setup and press **Clear the draws, keep the names**. Then remove the test names on Names. Don't use **Start again with nothing**: it also removes every sign-in.
 
 ## 13. Decisions made for you
 

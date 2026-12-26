@@ -3,6 +3,7 @@
 // node tests/browser/event.mjs before|doors|raffle|real  (raffle also covers the spins, seen from a phone, and "after";
 // real is a short raffle with no speeding up: the order of the winners list, and full screen left and entered again)
 // Not part of all.sh: each part takes a minute or more.
+import { addNames } from '../names.mjs';
 import { createRequire } from 'module'; import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
 import { start, OWNER } from '../../server/local.mjs';
 const req = createRequire(process.env.PLAYWRIGHT_FROM || import.meta.url);
@@ -350,7 +351,7 @@ if (part === 'raffle') {
   const ff = ms => L.clock.fastForward(ms);
   const S = () => state(L);
   const phaseIs = (want, ms) => until(async () => (await S()).live.phase === want, ms);
-  const PRIZE = /prize|minor|major|grand|wild ?card|general|winner \d| of 26/i;
+  const PRIZE = /prize|minor|major|grand|wild ?card|general|winner \d| of (26|13)\b/i;
   let prizeSeen = [], spins = 0, leaks = [], checkedSpins = 0, wrongName = 0, keyAt = 0;
   const onStage = async where => { const t = await L.evaluate(() => (document.fullscreenElement || document.querySelector('.frame')).innerText); if (PRIZE.test(t)) prizeSeen.push(`${where}: ${t.replace(/\n/g, ' ')}`); };
   const KEYS = [' ', 'ArrowRight', 'PageDown'], step = async () => { await L.keyboard.press(KEYS[keyAt++ % 3]); };
@@ -371,7 +372,7 @@ if (part === 'raffle') {
       const o = JSON.parse(v);
       for (const [rk, rv] of Object.entries(o.recs || { other: o })) if (JSON.stringify([rk, rv]).includes(live.pick) && rk !== 'people/' + live.pick && !(rk.startsWith('draws/') && live.cat === 'wild')) bad.push(`stored ${key} ${rk}`);
       const me = o.recs?.['people/' + live.pick], other = Object.entries(o.recs || {}).find(([rk]) => rk.startsWith('people/') && rk !== 'people/' + live.pick)?.[1];
-      if (me && other && Object.keys(me).filter(f => f !== 'practice').length !== Object.keys(other).filter(f => f !== 'practice').length) bad.push('the picked person\'s record has other fields');
+      if (me && other && Object.keys(me).length !== Object.keys(other).length) bad.push('the picked person\'s record has other fields');
     }
     if (!kept.local.some(([, v]) => v.includes(live.pick))) bad.push('(blind: the phone does not hold the names)');
     if (kept.cookie.includes(live.pick) || kept.dom.includes(live.pick)) bad.push('cookie or page');
@@ -546,9 +547,12 @@ if (part === 'raffle') {
   const people = new Map(dbPeople().map(p => [p.id, p])), ds = dbDraws(), givenOf = c => ds.filter(d => d.cat === c && d.status === 'given');
   const per = (c, f, keys) => keys.map(x => givenOf(c).filter(d => people.get(d.person)[f] === x).length);
   const P = Array.from({ length: 13 }, (_, i) => 'P' + (i + 1));
-  const mi = per('minor', 'purok', P), ma = per('major', 'purok', P), gr = per('grand', 'group', G);
-  log('Minor per Purok', mi.join(''), '| Major per Purok', ma.join(''), '| Grand per Group', gr.join(' '), '| draws', ds.length, 'missed', ds.filter(d => d.status === 'missed').length, 'spins', spins);
-  ok(mi.every(x => x === 2), 'every Purok has exactly 2 Minor'); ok(ma.every(x => x === 2), 'every Purok has exactly 2 Major'); ok(gr.join() === '4,3,3,3', 'Grand is 4 3 3 3');
+  const mi = per('minor', 'purok', P), ma = per('major', 'purok', P), gr = per('grand', 'purok', P);
+  log('Minor per Purok', mi.join(''), '| Major per Purok', ma.join(''), '| Grand per Purok', gr.join(''), '| draws', ds.length, 'missed', ds.filter(d => d.status === 'missed').length, 'spins', spins);
+  ok(mi.every(x => x === 2), 'every Purok has exactly 2 Minor'); ok(ma.every(x => x === 2), 'every Purok has exactly 2 Major'); ok(gr.every(x => x === 1), 'every Purok has exactly 1 Grand'); ok(givenOf('grand').length === 13, `13 Grand in all (${givenOf('grand').length})`);
+  const gd = [...ds].filter(d => d.cat === 'grand').sort((a, b) => a.at - b.at), lost = gd.filter(d => d.status === 'missed');
+  ok(gd.every(d => d.key === people.get(d.person).purok), 'every Grand draw is for the Purok of the name drawn');
+  ok(lost.length && lost.every(m => gd.some(d => d.status === 'given' && d.key === m.key && d.at > m.at)), 'a missed Grand is drawn again from the same Purok: ' + lost.map(d => d.key));
   const winners = ds.filter(d => d.status === 'given').map(d => d.person);
   ok(new Set(winners).size === winners.length, `nobody wins twice (${winners.length} prizes, ${new Set(winners).size} people)`);
   ok(givenOf('wild').length === 1 && givenOf('general').length === 1, 'one Wild Card and one General draw');
@@ -612,7 +616,7 @@ if (part === 'raffle') {
 if (part === 'real') {
   const lap = await device('laptop'), L = await lap.page('#owner-' + OWNER);
   await L.fill('#st-n', 'Boss Admin'); await L.fill('#st-u', 'boss'); await L.fill('#st-p', PIN); await L.click('text=Create the Admin sign-in'); await L.waitForSelector('#nm', { timeout: 20000 });
-  await L.click('text=Add practice names'); await L.getByRole('link', { name: 'Setup' }).click(); await L.getByRole('button', { name: '10 seconds' }).click();
+  await addNames(L); await L.getByRole('link', { name: 'Setup' }).click(); await L.getByRole('button', { name: '10 seconds' }).click();
   await L.getByRole('link', { name: 'Run the raffle' }).click(); await L.waitForSelector('.run .present');
   const S = () => state(L), phase = w => until(async () => (await S()).live.phase === w, 15000), full = () => L.evaluate(() => !!document.fullscreenElement);
   const enter = async wait => { await sleep(wait); await L.locator('.run .present').focus(); await L.keyboard.press('Enter'); const on = await until(full, 2500); return on; };

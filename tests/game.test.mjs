@@ -57,7 +57,7 @@ test('without misses every Purok gets exactly 2 Minor, 2 Major, and everyone dra
 });
 test('lopsided lists never get stuck', () => {
   for (const sizes of [{ P1: 1, P2: 3, P3: 30 }, { P7: 60 }, { P1: 1, P2: 1, P3: 1, P4: 1, P5: 1 }, { P1: 3 }, {}, all(1), all(3), { ...all(5), P13: 0 }]) for (let i = 0; i < 25; i++) { load(sizes); run({ putBacks: i % 2 === 0 }); finished(); fair(); }
-  for (let i = 0; i < 50; i++) { const s = load(all(5)); s.people.forEach(p => { if (p.group === 'KAD') p.group = 'BUK'; }); run(); finished(); assert.equal(S().draws.filter(d => d.cat === 'grand' && d.key === 'KAD').length, 0); assert.deepEqual(R.progress(S(), 'grand').stuck.includes('KAD'), true); }
+  for (let i = 0; i < 50; i++) { load({ ...all(5), P13: 4 }); run(); finished(); assert.equal(S().draws.filter(d => d.cat === 'grand' && d.key === 'P13').length, 0); assert.deepEqual(R.progress(S(), 'grand').stuck.includes('P13'), true); }
 });
 test('prize numbers changed in the middle: nothing gets stuck and nobody wins twice', () => {
   for (let i = 0; i < 100; i++) {

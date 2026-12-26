@@ -22,7 +22,7 @@ globalThis.__heard = heard;
 const dirs = []; process.on('exit', () => dirs.forEach(d => fs.rmSync(d, { recursive: true, force: true })));
 export async function window_() {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'yes-')); dirs.push(d);
-  for (const f of ['rules', 'spin', 'base', 'local', 'store', 'game', 'sample']) fs.copyFileSync(path.join(js, f + '.js'), path.join(d, f + '.js'));
+  for (const f of ['rules', 'spin', 'base', 'local', 'store', 'game']) fs.copyFileSync(path.join(js, f + '.js'), path.join(d, f + '.js'));
   fs.writeFileSync(path.join(d, 'sound.js'), stub); fs.writeFileSync(path.join(d, 'package.json'), '{"type":"module"}');
   const before = new Set(channels), load = f => import(pathToFileURL(path.join(d, f + '.js')).href);
   const [R, store, game] = [await load('rules'), await load('store'), await load('game')], mine = [...channels].filter(c => !before.has(c));

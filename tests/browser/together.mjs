@@ -1,5 +1,6 @@
 // A phone runs the raffle, a laptop shows the raffle screen and another Admin watches: do they move together? The phone and the laptops are
 // on a slow line here (150 ms more each way). Run: node tests/browser/together.mjs
+import { addNames } from '../names.mjs';
 import { chromium } from 'playwright'; import fs from 'fs'; import os from 'os'; import path from 'path'; import { start, OWNER } from '../../server/local.mjs'; import { build } from '../../server/build.mjs';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'yes-tog-')); process.on('exit', () => fs.rmSync(tmp, { recursive: true, force: true }));
 const site = await start({ dir: await build({ url: 'http://localhost', out: tmp }), wait: 60 }), b = await chromium.launch({ channel: 'chrome', args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }), errs = [], PIN = '482913';
@@ -14,7 +15,7 @@ const st = (p, code) => p.evaluate(async code => new Function('st', 'game', 'ret
 const until = async (p, code, ms = 15000) => { const end = Date.now() + ms; while (!await st(p, code)) { if (Date.now() > end) throw new Error('never happened: ' + code); await new Promise(r => setTimeout(r, 50)); } };
 const signIn = async p => { await p.fill('#u', 'boss'); await p.fill('#p', PIN); await p.press('#p', 'Enter'); await p.waitForSelector('#u', { state: 'detached' }); };
 const phone = await open('#owner-' + OWNER, true); await phone.fill('#st-n', 'Boss'); await phone.fill('#st-u', 'boss'); await phone.fill('#st-p', PIN); await phone.press('#st-p', 'Enter'); await phone.waitForSelector('#nm');
-await st(phone, 'game.addPractice()'); await until(phone, '!st.net().waiting'); await phone.evaluate(() => { location.hash = 'run'; }); await phone.waitForSelector('.run .big .main');
+await addNames(phone); await until(phone, '!st.net().waiting'); await phone.evaluate(() => { location.hash = 'run'; }); await phone.waitForSelector('.run .big .main');
 const big = '.run .big .main', times = async p => Object.fromEntries(await p.evaluate(() => window.__log)), clear = ps => Promise.all(ps.map(p => p.evaluate(() => { window.__log.length = 0; })));
 // alone: nothing waits
 await phone.tap(big); await until(phone, "st.get().live.phase === 'ready' && !st.net().waiting"); await phone.waitForTimeout(700); await clear([phone]); let t0 = Date.now(); await phone.tap(big); await until(phone, "st.get().live.phase === 'called' && st.get().live.until"); let T = await times(phone);

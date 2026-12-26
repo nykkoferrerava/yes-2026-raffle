@@ -475,9 +475,12 @@ async function raffle(x) {
   await sleep(6000);
   const t = await db(), who = new Map(t.people.map(p => [p.id, p])), ds = t.draws, givenOf = c => ds.filter(d => d.cat === c && d.status === 'given');
   const per = (c, f, keys) => keys.map(z => givenOf(c).filter(d => who.get(d.person)[f] === z).length);
-  const PU = PER.map((_, i) => 'P' + (i + 1)), mi = per('minor', 'purok', PU), ma = per('major', 'purok', PU), gr = per('grand', 'group', Object.keys(GR));
-  log(`Minor per Purok ${mi.join('')} | Major per Purok ${ma.join('')} | Grand per Group ${gr.join('/')} | draws ${ds.length}, missed ${ds.filter(d => d.status === 'missed').length}, spins ${spins.length}`);
-  ok(mi.every(z => z === 2), 'every Purok exactly 2 Minor'); ok(ma.every(z => z === 2), 'every Purok exactly 2 Major'); ok(gr.join() === '4,3,3,3', 'Grand 4/3/3/3');
+  const PU = PER.map((_, i) => 'P' + (i + 1)), mi = per('minor', 'purok', PU), ma = per('major', 'purok', PU), gr = per('grand', 'purok', PU);
+  log(`Minor per Purok ${mi.join('')} | Major per Purok ${ma.join('')} | Grand per Purok ${gr.join('')} | draws ${ds.length}, missed ${ds.filter(d => d.status === 'missed').length}, spins ${spins.length}`);
+  ok(mi.every(z => z === 2), 'every Purok exactly 2 Minor'); ok(ma.every(z => z === 2), 'every Purok exactly 2 Major'); ok(gr.every(z => z === 1), 'every Purok exactly 1 Grand'); ok(givenOf('grand').length === 13, `13 Grand in all (${givenOf('grand').length})`);
+  const gd = ds.filter(d => d.cat === 'grand').sort((a, b) => a.at - b.at), lost = gd.filter(d => d.status === 'missed');
+  ok(gd.every(d => d.key === who.get(d.person).purok), 'every Grand draw is for the Purok of the name drawn');
+  ok(lost.length && lost.every(m => gd.some(d => d.status === 'given' && d.key === m.key && d.at > m.at)), 'a missed Grand is drawn again from the same Purok: ' + lost.map(d => d.key));
   const winners = ds.filter(d => d.status === 'given').map(d => d.person);
   ok(new Set(winners).size === winners.length, `nobody wins twice (${winners.length} prizes, ${new Set(winners).size} people)`);
   ok(givenOf('wild').length === 1 && givenOf('general').length === 1, 'one Wild Card and one General draw');

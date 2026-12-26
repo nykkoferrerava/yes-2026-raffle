@@ -10,7 +10,6 @@ const offline = () => online && (!navigator.onLine || !!store.net()?.off);
 
 export function names(root) {
   const sub = h('p.soft'), total = h('b'), totalWord = h('span'), tally = h('ul.tally', { 'aria-label': 'Names in each Purok' }), shortBox = h('div.short'), added = h('p.status', { role: 'status' });
-  const practice = h('button.btn', { onclick: () => { const no = game.addPractice(); if (no) toast(no); } }, 'Add practice names');
   const copyBtn = h('button.btn', { onclick: () => copy(['Name\tPurok\tGroup\tAdded by', ...get().people.map(p => [p.name, p.purok, p.group, p.by].map(v => (/^[=+\-@"]/.test(v) ? "'" + v : v)).join('\t'))].join('\n'), 'Copied. Paste it into a spreadsheet.') }, 'Copy list');
   const closeBtn = h('button.btn', { onclick: toggle });
   const name = h('input', { type: 'text', id: 'nm', maxLength: 80, autocomplete: 'off', autocapitalize: 'words', enterKeyHint: 'next', oninput: () => { if (fixing && !kin()) fixing = ''; say('', ''); check(); }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); if (R.cleanName(name.value) && !check()) { P.el.focus(); seen(go); } } } });
@@ -23,7 +22,7 @@ export function names(root) {
   const tools = h('div.tools', {}, find, fp, fg), body = h('tbody'), more = h('div.more-names'); let newest = '', full = false, drawnKey = '';
   // names the server did not take, kept at the very top until each is dealt with
   const refused = h('section.refused', { 'aria-label': 'Names not saved' }); let lostKey = '', fixing = '', last = null;
-  root.append(head('Names', sub, practice, copyBtn, closeBtn), refused,
+  root.append(head('Names', sub, copyBtn, closeBtn), refused,
     h('div.names.summary', {}, h('div.count', {}, total, totalWord), h('div', {}, tally, shortBox)),
     h('div.names', {}, form, h('div', {}, tools, h('div.list', {}, table(['Name', 'Purok', 'Group', 'Added by', ''], body)), more)));
 
@@ -59,7 +58,7 @@ export function names(root) {
     const S = get(), q = R.sameKey(find.value), l = S.people.filter(p => (!q || R.sameKey(p.name).includes(q)) && (!fp.value || p.purok === fp.value) && (!fg.value || p.group === fg.value)).reverse(), show = full ? l : l.slice(0, 100);
     const can = p => isAdmin() || (p.u === me()?.user && !S.event.closed && !drawn(S, p.id));
     const held = body.contains(document.activeElement) && document.activeElement.getAttribute('aria-label');
-    body.replaceChildren(...show.map(p => h('tr' + (p.id === newest ? '.new' : ''), {}, h('td', {}, h('b', {}, p.name)), h('td', {}, p.purok), h('td', {}, p.group), unsent(p.id) ? h('td.soft.waiting', {}, 'Not sent yet') : h('td.soft', {}, p.practice ? 'Practice' : p.by),
+    body.replaceChildren(...show.map(p => h('tr' + (p.id === newest ? '.new' : ''), {}, h('td', {}, h('b', {}, p.name)), h('td', {}, p.purok), h('td', {}, p.group), unsent(p.id) ? h('td.soft.waiting', {}, 'Not sent yet') : h('td.soft', {}, p.by),
       h('td', {}, can(p) && h('div.acts2', {}, h('button.btn.sm', { onclick: () => fix(p), 'aria-label': 'Fix ' + p.name }, 'Fix'), isAdmin() && h('button.btn.sm', { onclick: () => remove(p), 'aria-label': 'Remove ' + p.name }, 'Remove'))))));
     if (held) [...body.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === held)?.focus({ preventScroll: true });
     newest = '';
@@ -71,7 +70,7 @@ export function names(root) {
     root.classList.toggle('enc', !admin); sub.classList.toggle('keys', !c);
     sub.textContent = c ? (no ? 'The list is closed. Ask an Admin to add a late name.' : 'The list is closed. You can still add a late name.') : 'Type the name, Enter, the Purok number, the Group letters, then Enter.';
     closeBtn.hidden = copyBtn.hidden = !admin; closeBtn.textContent = c ? 'Open the list again' : 'Close the list';
-    const short = admin ? R.short(S) : []; practice.hidden = !admin || !!game.practiceCount(S) || !short.length;
+    const short = admin ? R.short(S) : [];
     tally.hidden = shortBox.hidden = !admin;
     if (admin) {
       const low = new Set(S.people.length ? short.map(x => x.purok) : []);

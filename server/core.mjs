@@ -148,6 +148,7 @@ function people(d, S, k, v, m, c) {
   const forget = () => { if (was && c.names.get(R.sameKey(was.name))?.id === pid) c.names.delete(R.sameKey(was.name)); };
   const keep = x => { put(d, k, x); forget(); if (x) c.names.set(R.sameKey(x.name), x); else c.count--; };
   if (v === null) { admin(m); if (!was) return; if (drawn) throw new No(409, DRAWN); if (elsewhere) throw new No(409, DESK); keep(null); return `Removed ${was.name}`; }
+  if (v?.practice) return; // a page from before 26 December can still offer its 130 made-up names
   const name = named(v?.name, 80), purok = v?.purok, group = v?.group;
   if (!name || !R.PUROKS.includes(purok) || !R.GROUPS.includes(group)) throw new No(400, 'A name needs a Purok and a Group.');
   const twin = c.names.get(R.sameKey(name)); if (twin && twin.id !== pid) throw new No(409, `Already on the list: ${twin.name}, ${twin.purok}, ${twin.group}, added by ${twin.by}.`);
@@ -159,19 +160,18 @@ function people(d, S, k, v, m, c) {
   }
   if (d.recs[k]) return; // it was removed while this phone had no internet: it stays removed
   if (c.count >= 5000) throw new No(409, 'The list is full.');
-  const practice = m.admin && v.practice === true;
-  keep({ id: pid, name, purok, group, by: practice ? 'Practice' : m.name, u: practice ? '' : m.user, at: c.time(v.at), ...(practice ? { practice } : {}) }); c.count++;
+  keep({ id: pid, name, purok, group, by: m.name, u: m.user, at: c.time(v.at) }); c.count++;
   return `Added ${name}, ${purok}, ${group}`;
 }
 function draws(d, S, k, v, m, c) {
   admin(m); const did = k.slice(6), was = val(d, k), mine = !S.desk || S.desk.device === c.device;
   if (v === null) { if (!was) return; if (!mine) throw new No(409, DESK); return put(d, k, null); }
-  const x = was || v; // who was drawn, and for what, never changes afterwards
+  const x = was || v, who = R.personById(S, x?.person); // who was drawn, and for what, never changes afterwards
   if (!goodId(x?.person) || !CATS.includes(x.cat) || !['called', 'given', 'missed'].includes(v?.status)) throw new No(400, 'That draw can\'t be read.');
   // A draw the hall has seen is always kept, even if the raffle has moved to another device since. Only changing one needs the raffle device,
   // except how it ended: the device that drew it (dev) may still say so, as long as nobody else has.
   if (was && !mine && !(was.dev === c.device && was.status === 'called')) return; if (!was && d.recs[k]) return;
-  put(d, k, { id: did, person: x.person, cat: x.cat, key: text(x.key).slice(0, 8), at: was ? was.at : c.time(v.at), by: was ? was.by : m.name, dev: was ? was.dev : c.device, status: v.status, ...(v.done ? { done: c.time(v.done) } : {}), ...(typeof v.back === 'boolean' ? { back: v.back } : {}) });
+  put(d, k, { id: did, person: x.person, cat: x.cat, key: !was && who ? R.keyOf(S, x.cat, who) : text(x.key).slice(0, 8), at: was ? was.at : c.time(v.at), by: was ? was.by : m.name, dev: was ? was.dev : c.device, status: v.status, ...(v.done ? { done: c.time(v.done) } : {}), ...(typeof v.back === 'boolean' ? { back: v.back } : {}) });
 }
 // The desk is the device that runs the raffle. show: the window on it that presents, so it has the sound and gets every other Admin's presses.
 const claim = (d, m, c, show) => put(d, 'desk', { device: c.device, by: m.name, at: Date.now(), ...(goodId(show) ? { show } : {}) });
@@ -180,7 +180,7 @@ function desk(d, S, v, m, c) {
   if (S.desk.device === c.device && typeof v.show === 'string' && v.show !== (S.desk.show || '')) claim(d, m, c, v.show);
 }
 // A press on another Admin's device goes to the one that presents, which does it and answers. Both lists only live for some seconds.
-const ACTS = ['step', 'ready', 'standby', 'present', 'miss', 'putBack', 'markGiven', 'markBack', 'clearDraws', 'removePractice'];
+const ACTS = ['step', 'ready', 'standby', 'present', 'miss', 'putBack', 'markGiven', 'markBack', 'clearDraws'];
 const brief = (list, x) => [...(list || []).filter(y => Date.now() - y.at < 20000).slice(-9), { ...x, at: Date.now() }];
 function ask(d, S, v, m) {
   admin(m); if (!goodId(v?.id) || !ACTS.includes(v.act) || !Array.isArray(v.args) || v.args.length > 2 || !v.args.every(x => typeof x === 'boolean' || (typeof x === 'string' && x.length <= 40))) throw new No(400, 'That can\'t be read.');
@@ -202,9 +202,10 @@ function event(d, v, m) {
   for (const k of ['fx', 'voice', 'closed']) if (typeof v?.[k] === 'boolean') n[k] = v[k]; if (Number.isFinite(v?.vol)) n.vol = Math.max(0, Math.min(100, Math.round(v.vol)));
   put(d, 'event', n);
 }
-function prizes(d, v, m) {
-  admin(m); const base = val(d, 'prizes') || R.defaultPrizes(); if (!Array.isArray(v)) throw new No(400, 'Those numbers can\'t be read.');
-  put(d, 'prizes', base.map(p => { const x = v.find(x => x?.id === p.id); if (!p.count || !x?.count) return p; return { ...p, count: Object.fromEntries(Object.keys(p.count).map(k => [k, Number.isInteger(x.count[k]) && x.count[k] >= 0 && x.count[k] <= 999 ? x.count[k] : p.count[k]])) }; }));
+// A number stays between the winners that Purok has already and the most. Anything else is left as it was.
+function prizes(d, S, v, m) {
+  admin(m); const base = R.prizesFrom(val(d, 'prizes')); if (!Array.isArray(v)) throw new No(400, 'Those numbers can\'t be read.');
+  put(d, 'prizes', base.map(p => { const x = v.find(x => x?.id === p.id); if (!p.count || !x?.count) return p; return { ...p, count: Object.fromEntries(Object.keys(p.count).map(k => [k, Number.isInteger(x.count[k]) && x.count[k] >= 0 && x.count[k] <= R.MOST ? Math.max(x.count[k], R.filled(S, p.id, k)) : p.count[k]])) }; }));
 }
 // One press of a button is one batch. It is saved whole or not at all, and never twice.
 const KEYS = /^(event|prizes|live|desk|ask|reply|(people|draws)\/[a-z0-9]{8,40})$/;
@@ -212,6 +213,8 @@ function batch(d, b, m, c) {
   if (!goodId(b?.id) || !Array.isArray(b.ops) || b.ops.length > 3000) throw new No(400, 'That can\'t be read.');
   if (d.seen.includes(b.id)) return;
   const ops = b.ops.map(op => { if (!Array.isArray(op) || typeof op[0] !== 'string' || !KEYS.test(op[0])) throw new No(400, 'That can\'t be saved.'); return op; });
+  // A page opened before the Grand Prize went by Purok still counts it by Group. It follows the numbers it is sent, so the first save writes them down.
+  if (val(d, 'prizes')?.find?.(p => p?.id === 'grand')?.by !== 'purok') put(d, 'prizes', R.prizesFrom(val(d, 'prizes')));
   const S = state(d), did = [], from = d.rev; c.names = new Map(S.people.map(p => [R.sameKey(p.name), p])); c.count = S.people.length;
   const order = k => (k === 'desk' ? 0 : k.startsWith('draws/') ? 1 : 2);
   for (const [k, v] of ops.sort((x, y) => order(x[0]) - order(y[0]))) {
@@ -220,7 +223,7 @@ function batch(d, b, m, c) {
     else if (kind === 'draws') { draws(d, S, k, v, m, c); S.draws = S.draws.filter(x => x.id !== k.slice(6)); if (val(d, k)) S.draws.push(val(d, k)); }
     else {
       if (k === 'desk') desk(d, S, v, m, c); else if (k === 'ask') ask(d, S, v, m); else if (k === 'reply') reply(d, S, v, m, c);
-      else if (k === 'live') live(d, S, v, m, c); else if (k === 'event') event(d, v, m); else prizes(d, v, m);
+      else if (k === 'live') live(d, S, v, m, c); else if (k === 'event') event(d, v, m); else prizes(d, S, v, m);
       S.desk = val(d, 'desk'); S.event = { ...S.event, ...val(d, 'event') };
     }
   }

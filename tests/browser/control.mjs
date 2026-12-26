@@ -1,6 +1,7 @@
 // The control desk: Run the raffle, full screen, the keys, Winners, Prizes and #screen.
 // node tests/browser/control.mjs [desk|round|full|reload|pages]   (no word runs all five, one after another)
 // "Fast" is a change made only inside the test page: its timers run 25 times quicker. The site is not changed.
+import { madeUp } from '../names.mjs';
 import { spawnSync } from 'child_process'; import { fileURLToPath } from 'url';
 import { open, ok, done, out } from './lib.mjs';
 
@@ -20,12 +21,12 @@ const page = async (w, h) => { const p = await t.page(); if (w) await p.setViewp
 // an Admin, names, and this tab signed in
 async function begin(p, { perPurok = 4, hash = 'run', fake = [] } = {}) {
   await p.goto(t.url);
-  await p.evaluate(async ({ perPurok }) => {
-    const st = await import('/js/store.js'), R = await import('/js/rules.js'), sm = await import('/js/sample.js');
+  await p.evaluate(async list => {
+    const st = await import('/js/store.js'), R = await import('/js/rules.js');
     const next = st.fresh(); next.team = [{ user: 'boss', name: 'Boss', role: 'Admin', pin: 'x' }];
-    next.people = sm.practicePeople(() => false, perPurok).map(x => ({ ...x, practice: false }));
+    next.people = list;
     st.replaceAll(next); st.setMe('boss');
-  }, { perPurok });
+  }, madeUp(perPurok));
   await p.goto(t.url + '#' + hash); await p.reload();
 }
 const fast = p => p.evaluate(() => { const st = window.setTimeout.bind(window), now = performance.now.bind(performance); window.setTimeout = (f, ms, ...a) => st(f, (ms || 0) / 25, ...a); performance.now = () => now() * 25; });
@@ -46,9 +47,9 @@ const noSideways = async (p, what) => {
 };
 
 if (part === 'desk') {
-  const p = await page(); await begin(p, { perPurok: 3 }); // 3 each is one short of the 4 places
+  const p = await page(); await begin(p, { perPurok: 4 }); // 4 each is one short of the 5 places (2 Minor, 2 Major, 1 Grand)
   await p.waitForSelector('.run .frame');
-  ok(/^No Purok has enough names yet.*Each needs 4\.$/.test((await text(p, '.run aside .note')).trim()), 'a plain note names the Puroks with too few names before the raffle starts');
+  ok(/^No Purok has enough names yet to win every Minor, Major and Grand Prize\. Each needs 5\.$/.test((await text(p, '.run aside .note')).trim()), 'a plain note names the Puroks with too few names before the raffle starts');
   ok(await p.locator('.round').count() === 3 && await p.locator('.round.open .places li').count() === 13, 'three rounds, the current one shows 13 Puroks');
   ok(await p.locator('.round button, .places button').count() === 0, 'the record has no buttons');
   ok((await text(p, '.round[data-cat=major]')).includes('Finish the Minor Prize first.'), 'a locked round says what has to finish first');
@@ -229,6 +230,7 @@ if (part === 'pages') {
 
   await p.setViewportSize({ width: 1440, height: 900 }); await p.goto(t.url + '#prizes'); await p.waitForSelector('#n-minor-P1');
   ok((await p.locator('.prizes .total b').allInnerTexts()).join() === '26,26,13,1', 'totals 26, 26, 13, 1');
+  ok((await p.locator('.prizes [data-cat=grand] input').evaluateAll(l => l.map(i => `${i.id}=${i.value}`))).join() === Array.from({ length: 13 }, (_, i) => `n-grand-P${i + 1}=1`).join(), 'the Grand Prize has one number for each Purok, 1 each');
   ok((await text(p, '.prizes .head')).includes("aren't shown on the raffle screen"), 'says they are not on the raffle screen');
   const set = async (id, v) => { await p.fill(id, v); await p.locator(id).press('Tab'); return p.inputValue(id); };
   ok(await set('#n-minor-P1', '3') === '3' && (await state(p)).prizes[0].count.P1 === 3 && (await p.locator('.prizes .total b').first().innerText()) === '27', 'a number saves by itself');
@@ -236,7 +238,7 @@ if (part === 'pages') {
   ok(await set('#n-minor-P1', '') === '1', 'an emptied box goes back');
   await set('#n-minor-P1', '2'); await shot(p, '1440-prizes');
   await p.evaluate(async () => { const st = await import('/js/store.js'), g = await import('/js/game.js'); g.ready('minor'); g.start(); });
-  await p.waitForTimeout(200); ok(await p.locator('.prizes input:disabled').count() === 31, 'no number can change during a spin');
+  await p.waitForTimeout(200); ok(await p.locator('.prizes input:disabled').count() === 40, 'no number can change during a spin');
   await p.setViewportSize({ width: 390, height: 800 }); await p.waitForTimeout(300); await noSideways(p, 'Prizes at 390'); await p.screenshot({ path: `${out}control-390-prizes.png`, fullPage: true });
   await p.setViewportSize({ width: 1024, height: 800 }); await noSideways(p, 'Prizes at 1024');
 }

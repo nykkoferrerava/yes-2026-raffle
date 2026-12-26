@@ -1,4 +1,5 @@
 // What the client said they will do by hand, only with a mouse and keyboard. A picture of every step: out/journey-NN.png
+import { addNames } from '../names.mjs';
 import { open, ok, done, out, S, pin, phase, waitPhase, waitTimer, signIn, signOut, typeName } from './lib.mjs';
 import fs from 'fs';
 for (const f of fs.readdirSync(out)) if (/^journey-/.test(f)) fs.rmSync(out + f);
@@ -37,11 +38,9 @@ try {
   at = 'name already on the list'; await p.click('#nm'); await k.type('maria  santos'); await k.press('Enter'); await p.getByText('Already on the list').first().waitFor(); await shot('duplicate name'); ok((await S(p)).people.length === 12, 'duplicate not added'); await p.fill('#nm', '');
   await signOut(p);
   at = 'sign in as Admin'; await signIn(p, admin); await shot('Admin signed in'); ok(await p.evaluate(() => location.hash) === '#run', 'Admin with names lands on Run');
-  at = 'add practice names';
-  const find = () => p.getByRole('button', { name: /practice/i }).filter({ hasNotText: /remove/i }).first();
-  let where = ''; for (const h of ['names', 'setup', 'run']) { if (!await p.$(`header a[href="#${h}"]`)) continue; await nav(h); if (await find().isVisible()) { where = h; break; } }
-  ok(where, 'a button to add practice names exists on Names, Setup or Run'); if (where) { await shot('practice button on ' + where); await find().click(); const yes = p.locator('dialog[open] .main'); if (await yes.count()) await yes.click(); await p.waitForTimeout(250); await shot('practice names added'); }
-  ok((await S(p)).people.length > 100, 'practice names are in');
+  at = 'names'; for (const h of ['names', 'setup', 'run']) { await nav(h); ok(await p.getByText(/practice/i).count() === 0, `${h} says nothing about practice names`); }
+  await addNames(p); await p.waitForTimeout(250); await shot('names added');
+  ok((await S(p)).people.length > 100, 'the names are in');
   at = 'choose 10 seconds in Setup'; await nav('setup'); await shot('Setup'); await fits('Setup'); const ten = p.getByRole('button', { name: /^10 seconds$/ }).or(p.getByLabel(/^10 seconds$/)); ok(await ten.count(), 'Setup offers 10 seconds'); if (await ten.count()) await ten.first().click();
   at = 'go to Run'; await nav('run'); await p.waitForSelector('.big .main'); await p.waitForTimeout(900); await shot('Run page'); await fits('Run');
   at = 'Present full screen'; await p.getByRole('button', { name: 'Present full screen' }).click(); await p.waitForSelector('.frame.on'); await p.waitForSelector('.bar .main'); await p.waitForTimeout(900); await shot('presenting');

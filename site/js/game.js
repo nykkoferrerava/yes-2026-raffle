@@ -5,7 +5,6 @@ import * as store from './store.js';
 import { get, change, subscribe, uid, TAB, me, isAdmin, here, watched, takeDesk } from './store.js';
 import * as sound from './sound.js';
 import { SPIN } from './spin.js';
-import { practicePeople } from './sample.js';
 export const mayRun = isAdmin;
 export const REVEAL = 1100; // the name fills the wall, then the voice reads it
 // Online, one device runs the raffle: it holds the timers and makes the sound. Once a device presents, it is that one, and it stays that one.
@@ -175,13 +174,8 @@ const FIRST = 'Finish the draw on screen first.';
 const between = (fn, note) => { let no = isBusy() ? FIRST : ''; if (!no) change(S => (idle(S) ? void fn(S) : void (no = FIRST)), S => (no ? '' : typeof note === 'function' ? note(S) : note)); return no; };
 export function clearDraws() { return !here() ? far('clearDraws') : between(S => { S.draws = []; S.live = { phase: 'standby' }; }, 'Cleared every draw'); }
 
-/* ---- rehearsal ---- */
-export const practiceCount = (S = get()) => S.people.filter(p => p.practice).length;
-export function addPractice() { if (isBusy()) return FIRST; if (practiceCount()) return 'The practice names are already in.'; return between(S => { if (!practiceCount(S)) S.people.push(...practicePeople(n => R.findSame(S, n))); }, S => `Added ${practiceCount(S)} practice names`); }
-export function removePractice() { if (!here() && get().draws.length) return far('removePractice'); return between(S => { const out = new Set(S.people.filter(p => p.practice).map(p => p.id)); S.people = S.people.filter(p => !out.has(p.id)); S.draws = []; if (here()) S.live = { phase: 'standby' }; }, 'Removed the practice names and every practice draw'); }
-
 // What another Admin's press can ask of the device that presents. The ones on the stage count only while the stage is still as they saw it.
-const ACTS = { step, ready, standby, present, miss, putBack, markGiven, markBack, clearDraws, removePractice }, ON_STAGE = new Set(['step', 'ready', 'standby', 'present', 'miss']);
+const ACTS = { step, ready, standby, present, miss, putBack, markGiven, markBack, clearDraws }, ON_STAGE = new Set(['step', 'ready', 'standby', 'present', 'miss']);
 // A window that presented and was reloaded or closed is no longer presenting, unless it opens the raffle screen again.
 setTimeout(async () => {
   const was = get().desk?.show; if (!store.online || !was || showing || !here()) return;

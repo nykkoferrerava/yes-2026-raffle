@@ -1,9 +1,10 @@
 // node whole-raffle.mjs        a whole raffle through the real buttons, with the page's clock speeded up
 // node whole-raffle.mjs hard   slow connection, a reload during a draw, fixing a drawn name, damaged data
+import { addNames } from '../names.mjs';
 import { open, ok, done, out, S, KEY, phase, waitPhase, waitTimer, makeAdmin, signIn, typeName } from './lib.mjs';
 const PRIZE = /\b(minor|major|grand|prizes?|wild card|winners?)\b|\b\d+ of \d+\b/i, t0 = Date.now();
 let at = 'start';
-const addPractice = async p => { for (const h of ['names', 'setup', 'run']) { await p.evaluate(h => { location.hash = h; }, h); await p.waitForSelector(`main.p-${h} h1`); const b = p.getByRole('button', { name: /practice/i }).filter({ hasNotText: /remove/i }).first(); if (await b.isVisible()) { await b.click(); const y = p.locator('dialog[open] .main'); if (await y.count()) await y.click(); return; } } throw new Error('no button to add practice names on Names, Setup or Run'); };
+
 
 async function raffle() {
   const x = await open({ w: 1024, h: 768, reduced: true }), p = await x.page(); p.setDefaultTimeout(4000);
@@ -14,7 +15,7 @@ async function raffle() {
     at = 'first Admin'; await p.goto(x.url); await p.clock.runFor(300); await makeAdmin(p);
     at = 'typing 26 names'; await p.waitForSelector('#nm'); const G = ['BUK', 'KAD', 'BIN', 'PNK'];
     for (let i = 0; i < 26; i++) await typeName(p, `Typed Person ${String.fromCharCode(65 + i)}`, i % 13 + 1, G[i % 4]);
-    at = 'practice names'; await addPractice(p); await p.clock.runFor(200);
+    at = 'names'; await addNames(p); await p.clock.runFor(200);
     const total = (await S(p)).people.length; ok(total >= 150 && total <= 175, 'about 160 names, got ' + total);
     at = 'Run page'; await p.evaluate(() => { location.hash = 'run'; }); await p.clock.runFor(500); await p.waitForSelector('.big .main');
     // Presenting, the hall sees the strip over the stage, so the raffle is run from it. The Run page's own button is read for its words.
@@ -55,8 +56,11 @@ async function raffle() {
     const first = c => s.draws.findIndex(d => d.cat === c), before = i => s.draws.slice(0, i).filter(d => d.status === 'given');
     ok(before(first('major')).filter(d => d.cat === 'minor').length === 26, '26 Minor before the first Major'); ok(before(first('grand')).filter(d => d.cat === 'major').length === 26, '26 Major before the first Grand');
     for (let i = 1; i <= 13; i++) ok(count('minor', 'P' + i) === 2 && count('major', 'P' + i) === 2, `P${i} has ${count('minor', 'P' + i)} Minor and ${count('major', 'P' + i)} Major, wants 2 and 2`);
-    ok(['BUK', 'KAD', 'BIN', 'PNK'].map(g => count('grand', g)).join() === '4,3,3,3', 'Groups 4, 3, 3, 3: ' + ['BUK', 'KAD', 'BIN', 'PNK'].map(g => count('grand', g)));
-    ok(s.draws.every(d => { const a = s.people.find(a => a.id === d.person); return d.cat === 'grand' ? a.group === d.key : a.purok === d.key; }), 'every winner fits the Purok or Group');
+    const grand = Array.from({ length: 13 }, (_, i) => count('grand', 'P' + (i + 1)));
+    ok(grand.every(x => x === 1) && live.filter(d => d.cat === 'grand').length === 13, 'one Grand for each Purok, 13 in all: ' + grand.join(''));
+    const lost = s.draws.map((d, i) => [d, i]).filter(([d]) => d.cat === 'grand' && d.status === 'missed');
+    ok(lost.every(([m, i]) => s.draws.slice(i + 1).some(d => d.cat === 'grand' && d.key === m.key && d.status === 'given')), 'a missed Grand is drawn again from the same Purok: ' + lost.map(([d]) => d.key));
+    ok(s.draws.every(d => s.people.find(a => a.id === d.person).purok === d.key), 'every winner fits the Purok');
     at = 'after the last round'; if (await phase(p) !== 'standby') await tap(strip); await go(300); await screen('when everything is drawn'); await leave(); await p.screenshot({ path: out + 'journey-raffle-finished.png' });
     const gen = p.getByRole('button', { name: /general draw/i }).first(); ok(await gen.isVisible() && !await gen.isDisabled(), 'General draw is open after the last round'); ok(await p.getByRole('button', { name: /wild card/i }).count(), 'Wild Card is offered after the last round');
     if (await gen.isVisible()) { await tap(gen); ok(await phase(p) === 'ready', 'General draw gets ready'); await screen('for the general draw'); }
@@ -71,7 +75,7 @@ async function hard() {
   try {
     at = 'slow connection'; await p.route('**/vendor/three.js', async r => { await new Promise(r => setTimeout(r, 2500)); r.continue().catch(() => {}); });
     await p.goto(x.url + '#screen'); await p.waitForTimeout(1100); ok(await p.evaluate(() => /YES 2026|Loading/.test(document.body.innerText)), 'slow connection: #screen is a blank white page while vendor/three.js loads (no event name, no Loading text)'); await p.screenshot({ path: out + 'journey-slow.png' }); await p.waitForSelector('canvas', { timeout: 8000 }); await p.unroute('**/vendor/three.js');
-    at = 'set up'; await p.goto(x.url + '#start'); const admin = await makeAdmin(p); await addPractice(p); await p.evaluate(() => { location.hash = 'run'; }); await p.waitForSelector('.big .main');
+    at = 'set up'; await p.goto(x.url + '#start'); const admin = await makeAdmin(p); await addNames(p); await p.evaluate(() => { location.hash = 'run'; }); await p.waitForSelector('.big .main');
     const big = p.locator('.big .main'), tap = async () => { await p.waitForTimeout(420); await big.click(); };
     at = 'reload while spinning'; await tap(); await tap(); await waitPhase(p, 'run', 3000); const pick = (await S(p)).live.pick; await p.waitForTimeout(800); await p.reload(); await p.waitForSelector('.big .main');
     ok(await phase(p) === 'run', 'still spinning after a reload, phase ' + await phase(p)); ok(!await p.evaluate(a => document.documentElement.outerHTML.includes(a), (await S(p)).people.find(a => a.id === pick).name), 'reload does not show the winner early');

@@ -1,7 +1,8 @@
 // Presses that arrive a moment too late, two Admins at once, and the clicker after a click in the header.
+import { addNames } from '../names.mjs';
 import { open, ok, done, out, S, phase, waitPhase, waitTimer, makeAdmin, signOut, signIn, KEY } from './lib.mjs';
 const setup = async (o = {}) => {
-  const x = await open(o), p = await x.page(); await p.goto(x.url); await makeAdmin(p); await p.waitForSelector('#nm'); await p.click('text=Add practice names');
+  const x = await open(o), p = await x.page(); await p.goto(x.url); await makeAdmin(p); await p.waitForSelector('#nm'); await addNames(p);
   await p.evaluate(async () => (await import('/js/store.js')).change(S => { S.event.secs = 10; S.event.fx = false; })); await p.evaluate(() => { location.hash = 'run'; }); await p.waitForSelector('.run .big .main'); await p.waitForTimeout(700); return { x, p };
 };
 const missedNow = p => p.waitForFunction(k => JSON.parse(localStorage.getItem(k)).live.phase === 'missed', KEY, { polling: 'raf', timeout: 16000 });
@@ -20,8 +21,8 @@ async function strip() { // the same in full screen
 async function header() { // Space after a click in the header, then two Admins pressing together
   const { x, p } = await setup();
   await p.click('header a[href="#run"]'); await p.waitForTimeout(700); await p.keyboard.press('Space'); await p.waitForTimeout(300); ok(await phase(p) === 'ready', 'Space works after clicking the page link');
-  await p.click('text=Remove practice names'); await p.click('dialog[open] button[value=no]'); await p.waitForTimeout(700); await p.keyboard.press('Space'); await p.waitForTimeout(300);
-  ok(await p.locator('dialog[open]').count() === 0 && await phase(p) === 'run', 'Space works after a cancelled question in the header');
+  await p.click('header .who span'); await p.waitForTimeout(700); await p.keyboard.press('Space'); await p.waitForTimeout(300);
+  ok(await p.locator('dialog[open]').count() === 0 && await phase(p) === 'run', 'Space works after a click in the header');
   const q = await x.c.newPage(); await q.addInitScript(([k, u]) => sessionStorage.setItem(k + ':me', u), [KEY, 'boss']); await q.goto(x.url + '#run'); await q.waitForSelector('.run .big .main');
   await waitTimer(p); await p.waitForTimeout(700); await p.keyboard.press('Enter'); await waitPhase(p, 'given'); await p.waitForTimeout(800);
   await p.keyboard.press('Space'); await q.waitForTimeout(120); await q.keyboard.press('Space'); await q.waitForTimeout(300); ok(await phase(p) === 'ready', 'two Admins press Space together: one step, not a spin nobody meant to start');
@@ -29,7 +30,7 @@ async function header() { // Space after a click in the header, then two Admins 
 }
 async function forgotten() { // the only Admin forgot the username or PIN
   const x = await open({ w: 1200, h: 900 }), p = await x.page(), link = p.getByRole('button', { name: 'Forgot your sign-in?' }), set = f => p.evaluate(async f => (await import('/js/store.js')).change(new Function('S', f)), f);
-  await p.goto(x.url); const a = await makeAdmin(p); await p.waitForSelector('#nm'); await p.click('text=Add practice names'); await p.waitForTimeout(200); await signOut(p);
+  await p.goto(x.url); const a = await makeAdmin(p); await p.waitForSelector('#nm'); await addNames(p); await p.waitForTimeout(200); await signOut(p);
   await link.click(); await p.waitForSelector('dialog[open]'); await p.waitForTimeout(150); await p.screenshot({ path: out + 'forgot.png' });
   ok(/130 names/.test(await p.textContent('dialog')) && await p.locator('dialog .danger').isDisabled(), 'forgot: says what is removed and needs the word typed'); await p.click('dialog >> text=Cancel'); await p.waitForTimeout(150); ok((await S(p)).people.length === 130, 'forgot: Cancel keeps everything');
   await set("S.event.closed = true"); await link.click(); await p.waitForTimeout(200); ok(!await p.locator('dialog[open]').count() && /another Admin/.test(await p.textContent('.toast')), 'forgot: nothing can be removed once the list is closed'); await set("S.event.closed = false");

@@ -1,4 +1,5 @@
 // The client's own path through the team pages, by hand: first Admin, Encoders, names, and back to the raffle.
+import { addNames, takeNames } from '../names.mjs';
 import { open, ok, done, out } from './lib.mjs';
 const x = await open({ w: 1440, h: 900 }), p = await x.page();
 p.setDefaultTimeout(5000);
@@ -63,7 +64,7 @@ try {
   ok(await p.inputValue('#u') === 'jun' && await p.evaluate(() => document.activeElement.id) === 'p', 'after a wrong PIN: username kept, cursor in PIN');
   await signIn('JUN', '222222'); await at('#names'); await p.waitForSelector('#nm');
   ok(await p.locator('.top nav a').count() === 1, 'Encoder sees only Names');
-  ok(await button('Add practice names').isHidden() && await p.locator('.tally').isHidden(), 'Encoder has no practice button or Purok counts');
+  ok(await p.locator('.tally').isHidden(), 'Encoder has no Purok counts');
   for (const a of ['#team', '#setup', '#run']) { await p.evaluate(a => { location.hash = a; }, a); await at('#names'); }
   await toast('Only Admins can open that page.');
 
@@ -96,19 +97,15 @@ try {
   await widths('names-typed');
   await p.reload(); await p.waitForSelector('#nm'); ok((await text('.top .who')).includes('Maria Santos'), 'reload keeps you signed in');
 
-  step = 'practice names';
-  await button('Add practice names').click(); await p.waitForSelector('.practice:visible');
-  ok((await text('.practice')).includes('130 practice names are in the list. Take them out before the event.'), 'practice note');
-  ok((await text('tbody tr')).includes('Practice'), 'practice rows are marked');
-  ok(await button('Add practice names').isHidden() && await p.locator('.short p').count() === 0, 'button goes away, no Purok short');
-  await widths('names-practice');
-  await p.click('nav >> text=Setup'); await p.waitForSelector('.set'); ok(await p.locator('.practice:visible').count() === 1, 'note is on every team page');
+  step = 'many names';
+  ok(await p.getByText(/practice/i).count() === 0, 'nothing on Names adds made-up names'); await addNames(p); await p.waitForFunction(() => document.querySelector('.count b, .tally')); await p.waitForTimeout(200);
+  ok((await data()).people.length === 149 && await p.locator('.short p').count() === 0, 'with 10 more names each, no Purok is short');
+  await widths('names-many');
+  await p.click('nav >> text=Setup'); await p.waitForSelector('.set'); ok(await p.getByText(/practice/i).count() === 0, 'nothing in Setup about practice names');
   await button('10 seconds').click(); ok((await data()).event.secs === 10, 'time to come forward saves');
   await widths('setup');
   await p.click('nav >> text=Names'); await p.waitForSelector('#nm');
-  await button('Remove practice names').click(); await p.locator('dialog >> text=Cancel').click(); ok((await data()).people.length === 149, 'Cancel keeps them');
-  await button('Remove practice names').click(); await p.locator('dialog button.full').click(); await p.waitForSelector('.practice', { state: 'hidden' });
-  ok((await data()).people.length === 19, 'practice names out, typed names stay');
+  await takeNames(p); ok((await data()).people.length === 19, 'the typed names stay');
 
   step = 'spinning';
   // The spin itself belongs to the raffle pages; here the saved state is put into a spin to see that Names holds still.

@@ -10,8 +10,8 @@ export tmp; one='f="$1"; s=$SECONDS; if [[ "$f" == node ]]; then node --test tes
 pool() { printf '%s\0' "$@" | xargs -0 -n 1 -P ${AT_ONCE:-6} zsh -c "$one" check; for c in "$@"; do echo "== $c ($(<"$tmp/$c.time"))"; if [[ "$c" == node ]]; then grep -E '^ℹ (pass|fail)|^✖' "$tmp/$c"; else cat "$tmp/$c"; fi; done }
 if [[ "$1" != smooth ]]; then
   # event: a whole event with 6 phones and 2 laptops. iphone, encoder-phones, older: Safari's engine, ten Android sizes, phones from before 2022
-  jobs=("event.mjs raffle" "encoder-phones.mjs" "journey.mjs" "control.mjs" "pages.mjs" "online.mjs raffle" "online.mjs desk" "whole-raffle.mjs" "event.mjs doors" "online.mjs told" "online.mjs names" "whole-raffle.mjs hard"
-    "event.mjs before" "client.mjs" "late.mjs" "frame.mjs" "android.mjs" "iphone.mjs" "older.mjs" "sound.mjs" "dark.mjs")
+  jobs=("event.mjs raffle" "prizes.mjs" "encoder-phones.mjs" "journey.mjs" "control.mjs" "pages.mjs" "online.mjs raffle" "online.mjs desk" "whole-raffle.mjs" "event.mjs doors" "online.mjs told" "online.mjs names" "whole-raffle.mjs hard"
+    "event.mjs before" "client.mjs" "late.mjs" "frame.mjs" "android.mjs" "iphone.mjs" "older.mjs" "sound.mjs" "dark.mjs" "random.mjs")
   pool "$jobs[@]" node
   AT_ONCE=2 pool "same.mjs local" "same.mjs online" "together.mjs" "presenter.mjs" # not in a crowd: every page against the approved pictures, and phones and laptops that must move together, with the sound in one place
 fi

@@ -1,5 +1,6 @@
 // The online site in real browsers: one Admin laptop, phones as separate browsers, the real server rules with the database in memory.
 // node tests/browser/online.mjs [names|told|raffle|desk]   (no word runs all four, one after another)
+import { addNames } from '../names.mjs';
 import { spawnSync } from 'child_process'; import { fileURLToPath } from 'url'; import fs from 'fs'; import os from 'os'; import path from 'path';
 import { chromium, ok, done, out } from './lib.mjs';
 import { start, OWNER } from '../../server/local.mjs';
@@ -106,7 +107,7 @@ if (part === 'told') {
 
 const setUp = async () => {
   const lap = await laptop(['ana']);
-  await lap.click('text=Add practice names'); await st(lap, "st.change(S => { S.event.secs = 30; S.event.fx = false; })"); ok(await until(lap, '!st.net().waiting'), 'practice names sent');
+  await addNames(lap); await st(lap, "st.change(S => { S.event.secs = 30; S.event.fx = false; })"); ok(await until(lap, '!st.net().waiting'), 'the names are sent');
   await lap.evaluate(() => { location.hash = 'run'; }); await lap.waitForSelector('.run .big .main'); await lap.waitForTimeout(700); return lap;
 };
 const big = p => p.locator('.run .big .main');

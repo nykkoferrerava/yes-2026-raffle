@@ -11,7 +11,7 @@ It is an ordinary website with its own online database. It uses no AI while it r
 1. Participants write their name, Purok and Group on a paper form. Encoders type them in.
 2. **Minor Prize:** the wall spins for 5 seconds and stops on a name. Every Purok wins exactly 2, in random order.
 3. **Major Prize:** opens when Minor is finished. Again exactly 2 for every Purok.
-4. **Grand Prize:** goes by Group.
+4. **Grand Prize:** one for each Purok, 13 in all.
 5. A name that isn't claimed in time gives the place back to the same Purok.
 
 Everyone who can still win has the same chance in each draw, using the browser's secure random numbers. Prizes are never named on the raffle screen. The full rules are in [docs/BUILD_SPEC.md](docs/BUILD_SPEC.md).

@@ -1,0 +1,47 @@
+{
+  "about": [
+    "The raffle as a list of steps. raffle.py proves the rules about these steps for any numbers and any amount of names,",
+    "and prizes.test.mjs checks that the real code takes exactly these steps. Both read this one file, so they can't drift apart.",
+    "",
+    "counts: each Purok keeps in (names still in the draw) and away (in no round, but out of the draw: Wild Card or General draw).",
+    "For each of the three prizes it keeps number (what the Admin typed), called (being called now), given and missed.",
+    "needs: 'in', 'called', 'given', 'missed', 'away' = at least one. open = number is more than called + given.",
+    "       turn = no earlier round can still be drawn. over = no round can still be drawn.",
+    "does: what is added to each count. number: 'typed' = anything from called + given up, 'kept' = raised to called + given if it is lower.",
+    "",
+    "person: what happens to one person. first is their draw in a round or the General draw, wild is their Wild Card draw."
+  ],
+  "counts": {
+    "draw":                    { "needs": ["in", "open", "turn"], "does": { "in": -1, "called": 1 } },
+    "draw that started before": { "needs": ["in", "open"], "does": { "in": -1, "called": 1 } },
+    "present":                 { "needs": ["called"], "does": { "called": -1, "given": 1 } },
+    "miss":                    { "needs": ["called"], "does": { "called": -1, "missed": 1 } },
+    "change to given":         { "needs": ["missed", "open"], "does": { "missed": -1, "given": 1 } },
+    "put back called":         { "needs": ["called"], "does": { "called": -1, "in": 1 } },
+    "put back given":          { "needs": ["given"], "does": { "given": -1, "in": 1 } },
+    "put back missed":         { "needs": ["missed"], "does": { "missed": -1, "in": 1 } },
+    "put back given, still away":  { "needs": ["given"], "does": { "given": -1, "away": 1 } },
+    "put back missed, still away": { "needs": ["missed"], "does": { "missed": -1, "away": 1 } },
+    "change the number":       { "needs": [], "does": {}, "number": "typed" },
+    "two devices cross":       { "needs": ["in"], "does": { "in": -1, "called": 1 }, "number": "kept" },
+    "add a name":              { "needs": [], "does": { "in": 1 } },
+    "remove a name":           { "needs": ["in"], "does": { "in": -1 } },
+    "go away":                 { "needs": ["in", "over"], "does": { "in": -1, "away": 1 } },
+    "come back":               { "needs": ["away"], "does": { "away": -1, "in": 1 } }
+  },
+  "raffle": ["draw", "draw that started before", "present", "miss", "two devices cross", "go away"],
+  "person": {
+    "draw":                 { "when": { "first": ["none"], "wild": ["none"] }, "then": { "first": "called" } },
+    "present":              { "when": { "first": ["called"] }, "then": { "first": "given" } },
+    "miss":                 { "when": { "first": ["called"] }, "then": { "first": "missed" } },
+    "mark as back":         { "when": { "first": ["missed"] }, "then": { "first": "back" } },
+    "mark as not back":     { "when": { "first": ["back"] }, "then": { "first": "missed" } },
+    "change to given":      { "when": { "first": ["missed", "back"], "wild": ["none", "missed"] }, "then": { "first": "given" } },
+    "put back":             { "when": { "first": ["called", "given", "missed", "back"] }, "then": { "first": "none" } },
+    "wild draw":            { "when": { "first": ["back"], "wild": ["none"] }, "then": { "wild": "called" } },
+    "wild present":         { "when": { "wild": ["called"] }, "then": { "wild": "given" } },
+    "wild miss":            { "when": { "wild": ["called"] }, "then": { "wild": "missed" } },
+    "wild change to given": { "when": { "wild": ["missed"], "first": ["none", "missed", "back"] }, "then": { "wild": "given" } },
+    "wild put back":        { "when": { "wild": ["called", "given", "missed"] }, "then": { "wild": "none" } }
+  }
+}
